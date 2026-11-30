@@ -1,20 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
-import { matches } from "../../../lib/passcode";
 
 export const runtime = "nodejs";
 
 const AGENT_NAME = "ci-voice-agent"; // must match poc/config.py
 
-export async function POST(req: Request) {
-  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, DEMO_PASSCODE } = process.env;
-  if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET || !DEMO_PASSCODE) {
+export async function POST() {
+  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
+  if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
     return Response.json({ error: "The demo is not configured yet." }, { status: 500 });
-  }
-
-  const body = await req.json().catch(() => null);
-  if (!matches(body?.passcode, DEMO_PASSCODE)) {
-    return Response.json({ error: "Wrong passcode." }, { status: 401 });
   }
 
   // One private room per call; the agent joins because the token asks for it.

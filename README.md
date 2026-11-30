@@ -14,7 +14,7 @@ with **measured turn latency** and **per-minute AI + telephony cost**.
 | File | What it does |
 |---|---|
 | [agent.py](agent.py) | The agent: prompt, phone and web call flow, call time limit |
-| [web/](web/) | Web demo: passcode-protected page that talks to the agent from a browser |
+| [web/](web/) | Web demo: page that talks to the agent from a browser |
 | [poc/telemetry.py](poc/telemetry.py) | Records latency per turn and usage per call |
 | [poc/pricing.py](poc/pricing.py), [pricing.yaml](pricing.yaml) | Turns usage into $ per call and $ per minute |
 | [scripts/setup_telephony.py](scripts/setup_telephony.py) | One-time Twilio + LiveKit SIP wiring |
@@ -58,7 +58,7 @@ lk agent create --secrets-file=.env.agent     # .env.agent: OPENAI_API_KEY, REAL
 ```
 
 On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
-`LIVEKIT_API_SECRET`, `DEMO_PASSCODE`, `DATABASE_URL` and `RESULTS_PASSCODE` as environment variables. Calls end after
+`LIVEKIT_API_SECRET` and `DATABASE_URL` as environment variables. Anyone with the link can call and see results. Calls end after
 `MAX_CALL_SECONDS` (default 300). Web calls are previews, not the phone benchmark.
 
 **Results:** with `DATABASE_URL` (Postgres, e.g. Neon) set for both the agent and the page, each call's

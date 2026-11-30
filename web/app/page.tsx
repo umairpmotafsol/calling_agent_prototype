@@ -1,7 +1,7 @@
 "use client";
 
 import { createLocalAudioTrack, type LocalAudioTrack, Room, RoomEvent, Track } from "livekit-client";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Status = "idle" | "connecting" | "waiting" | "live";
 type Line = { id: string; who: string; text: string };
@@ -27,7 +27,6 @@ async function openMicrophone(): Promise<LocalAudioTrack> {
 export default function Page() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
-  const [passcode, setPasscode] = useState("");
   const [muted, setMuted] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const room = useRef<Room | null>(null);
@@ -35,8 +34,7 @@ export default function Page() {
 
   useEffect(() => () => void room.current?.disconnect(), []);
 
-  async function start(e: FormEvent) {
-    e.preventDefault();
+  async function start() {
     setStatus("connecting");
     setError("");
     setLines([]);
@@ -64,21 +62,21 @@ export default function Page() {
       const id = reader.info.attributes?.["lk.segment_id"] ?? reader.info.id;
       const who = identity === r.localParticipant.identity ? "You" : "Ava";
       let text = "";
-      for await (const chunk of reader) {
-        text += chunk;
-        const line = { id, who, text };
-        setLines((prev) =>
-          prev.some((l) => l.id === id) ? prev.map((l) => (l.id === id ? line : l)) : [...prev, line],
-        );
+      try {
+        for await (const chunk of reader) {
+          text += chunk;
+          const line = { id, who, text };
+          setLines((prev) =>
+            prev.some((l) => l.id === id) ? prev.map((l) => (l.id === id ? line : l)) : [...prev, line],
+          );
+        }
+      } catch {
+        // the call ended mid-sentence; keep what was received
       }
     });
 
     try {
-      const res = await fetch("/api/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passcode }),
-      });
+      const res = await fetch("/api/token", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start the call.");
 
@@ -115,18 +113,9 @@ export default function Page() {
       </p>
 
       {status === "idle" ? (
-        <form onSubmit={start}>
-          <label htmlFor="passcode">Passcode</label>
-          <input
-            id="passcode"
-            type="password"
-            autoComplete="off"
-            required
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-          />
-          <button className="primary">Start call</button>
-        </form>
+        <div className="controls">
+          <button className="primary" onClick={start}>Start call</button>
+        </div>
       ) : (
         <div className="controls">
           <button onClick={toggleMute} disabled={status === "connecting"}>

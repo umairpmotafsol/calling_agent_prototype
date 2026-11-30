@@ -1,19 +1,15 @@
 import { Pool } from "pg";
-import { matches } from "../../../lib/passcode";
 import { type CallRow, summarise } from "../../../lib/results";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic"; // always read the latest calls
 
 let pool: Pool | undefined;
 
-export async function POST(req: Request) {
-  const { DATABASE_URL, RESULTS_PASSCODE } = process.env;
-  if (!DATABASE_URL || !RESULTS_PASSCODE) {
+export async function GET() {
+  const { DATABASE_URL } = process.env;
+  if (!DATABASE_URL) {
     return Response.json({ error: "The results page is not configured yet." }, { status: 500 });
-  }
-  const body = await req.json().catch(() => null);
-  if (!matches(body?.passcode, RESULTS_PASSCODE)) {
-    return Response.json({ error: "Wrong passcode." }, { status: 401 });
   }
 
   try {

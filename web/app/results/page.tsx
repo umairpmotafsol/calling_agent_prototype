@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Results } from "../../lib/results";
 
 const ms = (v: number | null) => (v == null ? "–" : `${Math.round(v).toLocaleString("en-US")} ms`);
@@ -13,21 +13,15 @@ function Target({ value, limit }: { value: number | null; limit: number }) {
 }
 
 export default function ResultsPage() {
-  const [passcode, setPasscode] = useState("");
   const [data, setData] = useState<Results | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
 
-  async function load(e?: FormEvent) {
-    e?.preventDefault();
+  async function load() {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/results", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passcode }),
-      });
+      const res = await fetch("/api/results");
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not load results.");
       setData(json);
@@ -38,23 +32,19 @@ export default function ResultsPage() {
     }
   }
 
+  useEffect(() => void load(), []);
+
   if (!data) {
     return (
       <main>
         <h1>Call results</h1>
-        <form onSubmit={load}>
-          <label htmlFor="passcode">Results passcode</label>
-          <input
-            id="passcode"
-            type="password"
-            autoComplete="off"
-            required
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-          />
-          <button className="primary" disabled={busy}>{busy ? "Loading…" : "Show results"}</button>
-        </form>
-        {error && <p className="error" role="alert">{error}</p>}
+        {busy && <p role="status">Loading…</p>}
+        {error && (
+          <>
+            <p className="error" role="alert">{error}</p>
+            <button onClick={load}>Try again</button>
+          </>
+        )}
       </main>
     );
   }
@@ -63,7 +53,7 @@ export default function ResultsPage() {
     <main className="wide">
       <h1>Call results</h1>
       <div className="controls">
-        <button onClick={() => load()} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
+        <button onClick={load} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
 
