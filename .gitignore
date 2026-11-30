@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# POC run output (call logs, metrics, demo bookings)
+runs/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# web demo
+node_modules/
+.next/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo

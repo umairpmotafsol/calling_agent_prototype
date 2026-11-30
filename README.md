@@ -1,0 +1,120 @@
+# Cloud Infotech: Voice POC
+
+POC deliverable 1 from the SOW: live inbound and outbound AI phone calls on a custom
+LiveKit Agents orchestration layer, running on OpenAI Realtime (`gpt-realtime-2.1-mini`),
+with **measured turn latency** and **per-minute AI + telephony cost**.
+
+```
+ Caller ── PSTN ──► Twilio SIP trunk ──► LiveKit SIP ──► room ──► agent.py (OpenAI Realtime)
+ Callee ◄─ PSTN ─── Twilio SIP trunk ◄── LiveKit SIP ◄──────────┘
+                                         CallRecorder → runs/calls.jsonl, runs/turns.csv
+                                         scripts/report.py → runs/report.md
+```
+
+| File | What it does |
+|---|---|
+| [agent.py](agent.py) | The agent: prompt, phone and web call flow, call time limit |
+| [web/](web/) | Web demo: passcode-protected page that talks to the agent from a browser |
+| [poc/telemetry.py](poc/telemetry.py) | Records latency per turn and usage per call |
+| [poc/pricing.py](poc/pricing.py), [pricing.yaml](pricing.yaml) | Turns usage into $ per call and $ per minute |
+| [scripts/setup_telephony.py](scripts/setup_telephony.py) | One-time Twilio + LiveKit SIP wiring |
+| [scripts/make_call.py](scripts/make_call.py) | Places an outbound call |
+| [scripts/report.py](scripts/report.py) | Latency p50/p95 and $/min benchmark |
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/). It installs the pinned Python 3.12 automatically.
+
+```bash
+uv sync
+cp .env.example .env        # then fill in the keys
+```
+
+### 1. Talk to it locally (no phone needed)
+
+Needs only `OPENAI_API_KEY`.
+
+```bash
+uv run agent.py console
+```
+
+### 2. Web demo (no phone needed)
+
+Needs the three LiveKit values in `.env`, and `web/.env.local` (copy `web/.env.example`).
+Run each in its own terminal, then open http://localhost:3000:
+
+```bash
+uv run agent.py dev
+cd web && npm install && npm run dev
+```
+
+To host it, the page goes on Vercel and the agent on LiveKit Cloud (Vercel can't run it):
+
+```bash
+winget install LiveKit.LiveKitCLI
+lk cloud auth
+lk agent create --secrets-file=.env.agent     # .env.agent: OPENAI_API_KEY, REALTIME_MODEL, REALTIME_VOICE, MAX_CALL_SECONDS
+```
+
+On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
+`LIVEKIT_API_SECRET` and `DEMO_PASSCODE` as environment variables. Calls end after
+`MAX_CALL_SECONDS` (default 300). Web calls are previews, not the phone benchmark, and a
+hosted agent does not keep `runs/`.
+
+### 3. Wire up telephony (once)
+
+Fill in the LiveKit and Twilio values in `.env`, including the project's **SIP URI**
+(LiveKit Cloud → Settings → Project). Then:
+
+```bash
+uv run scripts/setup_telephony.py
+```
+
+This creates the Twilio trunk and the LiveKit trunks and dispatch rule, and writes the IDs
+back into `.env`. It is safe to re-run. **It moves the Twilio number onto the trunk, which
+replaces the number's current voice webhook.**
+
+### 4. Run phone calls
+
+```bash
+uv run agent.py dev                           # keep running in one terminal
+```
+
+- **Inbound:** call `TWILIO_PHONE_NUMBER`.
+- **Outbound:**
+  ```bash
+  uv run scripts/make_call.py --to +1XXXXXXXXXX --name John
+  uv run scripts/make_call.py --to +1XXXXXXXXXX --name Sarah --reason "following up on her teeth whitening enquiry"
+  ```
+
+### 5. Benchmark report
+
+```bash
+uv run scripts/report.py             # latency p50/p95, $/min
+uv run scripts/report.py --twilio    # adds Twilio's actual billed $/min
+```
+
+Suggested run for the feasibility report: at least 10 inbound and 5 outbound calls, using the
+same script each time (ask the hours, ask about insurance, ask to book, say goodbye).
+
+## How it measures
+
+**Latency:** for each agent turn, the time from when the caller stops speaking to when the
+agent starts speaking. It comes from LiveKit's own `e2e_latency` and is cross-checked against
+user/agent state events. Both start when a local speech detector hears the caller go quiet,
+so they include the wait for OpenAI to decide the turn is over. It is measured at the agent; the caller also hears PSTN + SIP
+transport on top (typically 100–300 ms round trip). SOW targets: p50 ≤ 800 ms, p95 ≤ 1.5 s.
+
+**Cost:** each call's Realtime token counts come from LiveKit's usage counters and are
+multiplied by the unit prices in `pricing.yaml`, as are caller transcription tokens. The
+connected minutes on Twilio and LiveKit are priced per minute (Twilio on phone calls only). **The prices in `pricing.yaml` are
+estimates; check them against each provider's pricing and the client's plans.**
+`--twilio` replaces the Twilio estimate with Twilio's billed figures.
+
+## Not in this POC
+
+Booking, CRM sync, human transfer, voicemail detection, a cascaded STT → LLM → TTS
+pipeline and the Meta channels are out of scope here. The agent says the front desk will
+confirm bookings, and nothing is saved apart from the call metrics.
+`REALTIME_MODEL` defaults to `gpt-realtime-2.1-mini` as named in the SOW; confirm the model
+ID is enabled on the OpenAI account.

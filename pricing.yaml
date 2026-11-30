@@ -1,0 +1,47 @@
+# Unit prices used to estimate per-call and per-minute cost. All values in USD.
+#
+# IMPORTANT: these are list-price ESTIMATES entered on 2026-11-27. Check them against each
+# provider's pricing page and Cloud Infotech's actual plans before any number goes into the
+# feasibility report. `scripts/report.py --twilio` replaces the Twilio estimate with
+# Twilio's own billed prices.
+
+# OpenAI Realtime, USD per 1M tokens. Matched by model name (longest prefix wins).
+realtime:
+  gpt-realtime-2.1-mini:   # VERIFY: assumed same as gpt-realtime-mini
+    audio_in: 10.00
+    audio_in_cached: 0.30
+    audio_out: 20.00
+    text_in: 0.60
+    text_in_cached: 0.06
+    text_out: 2.40
+  gpt-realtime-mini:
+    audio_in: 10.00
+    audio_in_cached: 0.30
+    audio_out: 20.00
+    text_in: 0.60
+    text_in_cached: 0.06
+    text_out: 2.40
+  gpt-realtime:
+    audio_in: 32.00
+    audio_in_cached: 0.40
+    audio_out: 64.00
+    text_in: 4.00
+    text_in_cached: 0.40
+    text_out: 16.00
+
+# Caller transcription, USD per 1M tokens.
+transcription:
+  gpt-4o-mini-transcribe:  # VERIFY
+    audio_in: 3.00
+    text_out: 5.00
+
+# Telephony and media, USD per minute of connected call time.
+telephony:
+  twilio_sip_inbound: 0.0034    # VERIFY: Elastic SIP Trunking origination, US local
+  twilio_sip_outbound: 0.0050   # VERIFY: Elastic SIP Trunking termination, US
+  livekit_sip: 0.0040           # VERIFY: LiveKit Cloud SIP minutes (0 when self-hosted)
+  livekit_agent_session: 0.0100 # VERIFY: LiveKit Cloud agent minutes (0 when self-hosted)
+
+# Fixed monthly cost, reported separately (not in per-minute figures).
+monthly:
+  twilio_local_number: 1.15

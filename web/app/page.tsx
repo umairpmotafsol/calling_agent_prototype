@@ -1,0 +1,142 @@
+"use client";
+
+import { Room, RoomEvent, Track } from "livekit-client";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+
+type Status = "idle" | "connecting" | "waiting" | "live";
+type Line = { id: string; who: string; text: string };
+
+const AGENT_TIMEOUT_MS = 45_000; // a sleeping agent can take 10-20 s to wake up
+
+export default function Page() {
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState("");
+  const [passcode, setPasscode] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [lines, setLines] = useState<Line[]>([]);
+  const room = useRef<Room | null>(null);
+  const audio = useRef<HTMLDivElement>(null);
+
+  useEffect(() => () => void room.current?.disconnect(), []);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    setStatus("connecting");
+    setError("");
+    setLines([]);
+    setMuted(false);
+
+    const r = new Room({
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    room.current = r;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    r.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind !== Track.Kind.Audio) return;
+      clearTimeout(timer);
+      audio.current?.appendChild(track.attach());
+      setStatus("live");
+    });
+    r.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()));
+    r.on(RoomEvent.Disconnected, () => {
+      clearTimeout(timer);
+      audio.current?.replaceChildren();
+      if (room.current === r) room.current = null;
+      setStatus("idle");
+    });
+    r.registerTextStreamHandler("lk.transcription", async (reader, { identity }) => {
+      const id = reader.info.attributes?.["lk.segment_id"] ?? reader.info.id;
+      const who = identity === r.localParticipant.identity ? "You" : "Ava";
+      let text = "";
+      for await (const chunk of reader) {
+        text += chunk;
+        const line = { id, who, text };
+        setLines((prev) =>
+          prev.some((l) => l.id === id) ? prev.map((l) => (l.id === id ? line : l)) : [...prev, line],
+        );
+      }
+    });
+
+    try {
+      const res = await fetch("/api/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not start the call.");
+
+      await r.connect(data.url, data.token);
+      await r.startAudio();
+      await r.localParticipant.setMicrophoneEnabled(true);
+      setStatus((s) => (s === "connecting" ? "waiting" : s));
+      if (r.remoteParticipants.size === 0) {
+        timer = setTimeout(() => {
+          setError("The assistant didn't answer. Please try again in a minute.");
+          void r.disconnect();
+        }, AGENT_TIMEOUT_MS);
+      }
+    } catch (err) {
+      const denied = err instanceof DOMException && err.name === "NotAllowedError";
+      setError(denied ? "Please allow microphone access and try again." : (err as Error).message);
+      await r.disconnect();
+      setStatus("idle");
+    }
+  }
+
+  async function toggleMute() {
+    await room.current?.localParticipant.setMicrophoneEnabled(muted);
+    setMuted(!muted);
+  }
+
+  return (
+    <main>
+      <h1>Talk to Ava, the AI receptionist</h1>
+      <p>
+        Ava answers calls for Bright Smile Dental, a made-up clinic. Ask about opening hours,
+        prices or insurance, or try to book a visit.
+      </p>
+
+      {status === "idle" ? (
+        <form onSubmit={start}>
+          <label htmlFor="passcode">Passcode</label>
+          <input
+            id="passcode"
+            type="password"
+            autoComplete="off"
+            required
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value)}
+          />
+          <button className="primary">Start call</button>
+        </form>
+      ) : (
+        <div className="controls">
+          <button onClick={toggleMute} disabled={status === "connecting"}>
+            {muted ? "Unmute" : "Mute"}
+          </button>
+          <button className="end" onClick={() => room.current?.disconnect()}>End call</button>
+        </div>
+      )}
+
+      <p role="status">
+        {status === "connecting" && "Connecting…"}
+        {status === "waiting" && "Waiting for Ava. The first call can take up to 20 seconds."}
+        {status === "live" && "On the call. Speak normally; you can interrupt."}
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <p className="hint">
+        You are talking to an AI. Your voice and transcript are processed by OpenAI and LiveKit.
+        Headphones work best.
+      </p>
+
+      <ol aria-label="Transcript">
+        {lines.map((l) => (
+          <li key={l.id}><b>{l.who}</b>{l.text}</li>
+        ))}
+      </ol>
+      <div ref={audio} hidden />
+    </main>
+  );
+}
