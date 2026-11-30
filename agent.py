@@ -30,6 +30,8 @@ from poc.telemetry import CallRecorder
 logger = logging.getLogger("poc.agent")
 server = AgentServer()
 
+JOIN_TIMEOUT_SECONDS = 20
+
 # ---------------------------------------------------------------- prompts
 # A demo business so the calls are realistic. In the platform this comes from the
 # tenant's business profile.
@@ -138,7 +140,12 @@ async def _inbound(ctx: JobContext, session: AgentSession, recorder: CallRecorde
     identity = None
     recorder.direction = "console"
     if not ctx.is_fake_job():  # console mode has no remote participant
-        participant = await ctx.wait_for_participant()
+        try:
+            participant = await asyncio.wait_for(ctx.wait_for_participant(), JOIN_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:  # they left before the agent joined
+            logger.info("no caller joined, leaving")
+            ctx.shutdown("no caller")
+            return
         identity = participant.identity
         if participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
             recorder.direction = "inbound"

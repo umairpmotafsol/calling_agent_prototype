@@ -1,12 +1,28 @@
 "use client";
 
-import { Room, RoomEvent, Track } from "livekit-client";
+import { createLocalAudioTrack, type LocalAudioTrack, Room, RoomEvent, Track } from "livekit-client";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 type Status = "idle" | "connecting" | "waiting" | "live";
 type Line = { id: string; who: string; text: string };
 
 const AGENT_TIMEOUT_MS = 45_000; // a sleeping agent can take 10-20 s to wake up
+
+const MIC_ERRORS: Record<string, string> = {
+  NotAllowedError: "Microphone access is blocked. Allow it from the icon next to the web address, then try again.",
+  NotFoundError: "No microphone found. Plug in a headset or microphone and try again.",
+  NotReadableError: "The microphone is being used by another app. Close that app and try again.",
+};
+
+async function openMicrophone(): Promise<LocalAudioTrack> {
+  if (!navigator.mediaDevices) throw new Error("This browser can't use the microphone here. Open the https link.");
+  try {
+    return await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  } catch (err) {
+    const name = (err as Error).name;
+    throw new Error(MIC_ERRORS[name] ?? `Could not open the microphone (${name}).`);
+  }
+}
 
 export default function Page() {
   const [status, setStatus] = useState<Status>("idle");
@@ -26,9 +42,8 @@ export default function Page() {
     setLines([]);
     setMuted(false);
 
-    const r = new Room({
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    const r = new Room();
+    let mic: LocalAudioTrack | undefined;
     room.current = r;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -67,9 +82,10 @@ export default function Page() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start the call.");
 
+      mic = await openMicrophone(); // before connecting, so a mic problem never places a call
       await r.connect(data.url, data.token);
       await r.startAudio();
-      await r.localParticipant.setMicrophoneEnabled(true);
+      await r.localParticipant.publishTrack(mic);
       setStatus((s) => (s === "connecting" ? "waiting" : s));
       if (r.remoteParticipants.size === 0) {
         timer = setTimeout(() => {
@@ -78,8 +94,8 @@ export default function Page() {
         }, AGENT_TIMEOUT_MS);
       }
     } catch (err) {
-      const denied = err instanceof DOMException && err.name === "NotAllowedError";
-      setError(denied ? "Please allow microphone access and try again." : (err as Error).message);
+      setError((err as Error).message);
+      mic?.stop();
       await r.disconnect();
       setStatus("idle");
     }
