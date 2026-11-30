@@ -1,4 +1,6 @@
-"""Aggregate runs/calls.jsonl into the POC latency and cost benchmark.
+"""Aggregate recorded calls into the POC latency and cost benchmark.
+
+Reads the database when DATABASE_URL is set, otherwise runs/calls.jsonl.
 
   uv run scripts/report.py            # writes runs/report.md and prints it
   uv run scripts/report.py --twilio   # adds Twilio's actual billed $/min
@@ -16,6 +18,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from _env import ROOT
+
+from poc import store
 
 RUNS = ROOT / "runs"
 
@@ -116,9 +120,15 @@ def main() -> None:
     args = ap.parse_args()
 
     path = RUNS / "calls.jsonl"
-    if not path.exists():
-        raise SystemExit("No runs/calls.jsonl yet. Make some calls first.")
-    calls = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if store.database_url():
+        calls = store.load()
+    elif path.exists():
+        calls = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    else:
+        calls = []
+    if not calls:
+        raise SystemExit("No recorded calls yet. Make some calls first.")
+    RUNS.mkdir(exist_ok=True)
 
     lines = [f"# Voice POC benchmark ({calls[-1].get('model', '')}), {datetime.now():%Y-%m-%d %H:%M}", ""]
     lines += latency_section(calls) + cost_section(calls) + outcomes_section(calls)

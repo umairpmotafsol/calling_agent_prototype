@@ -25,6 +25,7 @@ from livekit.agents import (
     AgentStateChangedEvent,
     ConversationItemAddedEvent,
     SessionUsageUpdatedEvent,
+    UserInputTranscribedEvent,
     UserStateChangedEvent,
 )
 from livekit.agents.llm import ChatMessage
@@ -35,7 +36,7 @@ from .pricing import estimate_cost
 logger = logging.getLogger("poc.telemetry")
 
 TURN_FIELDS = ["call_id", "direction", "turn", "e2e_sdk_ms", "e2e_state_ms",
-               "llm_ttft_ms", "user_text", "agent_text"]
+               "end_of_turn_ms", "response_ms", "user_text", "agent_text"]
 
 
 def _ms(v: float | None) -> float | None:
@@ -47,6 +48,7 @@ class CallRecorder:
     call_id: str
     direction: str
     model: str
+    settings: dict[str, Any] = field(default_factory=dict)
     started_at: float = field(default_factory=time.time)
     answered_at: float | None = None
     turns: list[dict[str, Any]] = field(default_factory=list)
@@ -54,12 +56,15 @@ class CallRecorder:
     events: dict[str, Any] = field(default_factory=dict)
 
     _user_stopped_at: float | None = None
+    _turn_decided_at: float | None = None
     _state_latency: float | None = None
+    _end_of_turn: float | None = None
     _last_user_text: str = ""
 
     def attach(self, session: AgentSession) -> None:
         session.on("user_state_changed", self._on_user_state)
         session.on("agent_state_changed", self._on_agent_state)
+        session.on("user_input_transcribed", self._on_transcribed)
         session.on("conversation_item_added", self._on_item)
         session.on("session_usage_updated", self._on_usage)
 
@@ -70,7 +75,14 @@ class CallRecorder:
     def _on_agent_state(self, ev: AgentStateChangedEvent) -> None:
         if ev.new_state == "speaking" and self._user_stopped_at is not None:
             self._state_latency = ev.created_at - self._user_stopped_at
-            self._user_stopped_at = None
+            if self._turn_decided_at and self._user_stopped_at <= self._turn_decided_at <= ev.created_at:
+                self._end_of_turn = self._turn_decided_at - self._user_stopped_at
+            self._user_stopped_at = self._turn_decided_at = None
+
+    def _on_transcribed(self, ev: UserInputTranscribedEvent) -> None:
+        # an empty interim transcript marks OpenAI deciding that the caller has finished
+        if not ev.transcript and not ev.is_final:
+            self._turn_decided_at = ev.created_at
 
     def _on_item(self, ev: ConversationItemAddedEvent) -> None:
         item = ev.item
@@ -87,15 +99,17 @@ class CallRecorder:
             "turn": len(self.turns) + 1,
             "e2e_sdk_ms": _ms(m.get("e2e_latency")),
             "e2e_state_ms": _ms(self._state_latency),
-            "llm_ttft_ms": _ms(m.get("llm_node_ttft")),
+            "end_of_turn_ms": _ms(self._end_of_turn),  # waiting for OpenAI to decide the turn is over
+            "response_ms": _ms(self._state_latency - self._end_of_turn)  # from that decision to first audio
+            if self._state_latency is not None and self._end_of_turn is not None else None,
             "user_text": self._last_user_text,
             "agent_text": item.text_content or "",
         }
-        self._state_latency = None
+        self._state_latency = self._end_of_turn = None
         self._last_user_text = ""
         self.turns.append(turn)
-        logger.info("turn %d  e2e_sdk=%sms e2e_state=%sms", turn["turn"],
-                    turn["e2e_sdk_ms"], turn["e2e_state_ms"])
+        logger.info("turn %d  e2e_sdk=%sms e2e_state=%sms end_of_turn=%sms response=%sms", turn["turn"],
+                    turn["e2e_sdk_ms"], turn["e2e_state_ms"], turn["end_of_turn_ms"], turn["response_ms"])
 
     def _on_usage(self, ev: SessionUsageUpdatedEvent) -> None:
         # cumulative totals per model; keep the latest snapshot
@@ -109,14 +123,15 @@ class CallRecorder:
             except Exception:  # session already torn down; keep the last snapshot
                 pass
 
-        # billable telephony time starts when the call connects
-        connected_at = self.answered_at or self.started_at
+        # billable time starts when the call connects; a call that never did has none
+        connected_at = self.answered_at or ended_at
         duration = max(ended_at - connected_at, 0.0)
         cost = estimate_cost(usage=self.usage, duration_s=duration, direction=self.direction)
         record = {
             "call_id": self.call_id,
             "direction": self.direction,
             "model": self.model,
+            "settings": self.settings,
             "started_at": self.started_at,
             "connected_at": connected_at,
             "ended_at": ended_at,

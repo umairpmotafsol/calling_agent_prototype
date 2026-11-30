@@ -17,5 +17,9 @@ AGENT_NAME = "ci-voice-agent"
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1-mini").strip()
 REALTIME_VOICE = os.getenv("REALTIME_VOICE", "marin").strip()
 
+# How OpenAI decides the caller has finished. 0 = semantic (judges the sentence);
+# a number = reply after that many milliseconds of silence.
+TURN_SILENCE_MS = int(os.getenv("TURN_SILENCE_MS") or 0)
+
 # Hard limit on call length, enforced by the agent.
 MAX_CALL_SECONDS = int(os.getenv("MAX_CALL_SECONDS") or 300)

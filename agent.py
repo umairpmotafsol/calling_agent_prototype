@@ -22,9 +22,10 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, in
 from livekit.agents.beta.tools import EndCallTool
 from livekit.plugins import openai
 from openai.types.realtime import AudioTranscription, RealtimeReasoning
-from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad
+from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
-from poc.config import AGENT_NAME, MAX_CALL_SECONDS, REALTIME_MODEL, REALTIME_VOICE
+from poc.config import AGENT_NAME, MAX_CALL_SECONDS, REALTIME_MODEL, REALTIME_VOICE, TURN_SILENCE_MS
+from poc import store
 from poc.telemetry import CallRecorder
 
 logger = logging.getLogger("poc.agent")
@@ -76,6 +77,13 @@ def outbound_prompt(name: str, reason: str) -> str:
 
 
 # ---------------------------------------------------------------- session
+def turn_detection() -> SemanticVad | ServerVad:
+    if TURN_SILENCE_MS:
+        return ServerVad(type="server_vad", silence_duration_ms=TURN_SILENCE_MS,
+                         create_response=True, interrupt_response=True)
+    return SemanticVad(type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True)
+
+
 def build_session(*, phone: bool) -> AgentSession:
     return AgentSession(
         # OpenAI decides when the caller has finished. This local detector only timestamps
@@ -87,9 +95,7 @@ def build_session(*, phone: bool) -> AgentSession:
             reasoning=RealtimeReasoning(effort="minimal"),
             input_audio_transcription=AudioTranscription(model="gpt-4o-mini-transcribe", language="en"),
             input_audio_noise_reduction="near_field" if phone else "far_field",
-            turn_detection=SemanticVad(
-                type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True
-            ),
+            turn_detection=turn_detection(),
         )
     )
 
@@ -115,7 +121,10 @@ async def entrypoint(ctx: JobContext) -> None:
     phone = meta.get("phone_number")
 
     recorder = CallRecorder(
-        call_id=ctx.room.name, direction="outbound" if phone else "inbound", model=REALTIME_MODEL
+        call_id=ctx.room.name,
+        direction="outbound" if phone else "inbound",
+        model=REALTIME_MODEL,
+        settings={"turn_silence_ms": TURN_SILENCE_MS},
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)
@@ -125,7 +134,14 @@ async def entrypoint(ctx: JobContext) -> None:
     async def _finalize() -> None:
         if limit:
             limit.cancel()
-        recorder.finalize(session)
+        if recorder.answered_at is None and "dial_error" not in recorder.events:
+            return  # nobody joined, so there is no call to record
+        record = recorder.finalize(session)
+        if store.database_url() and recorder.direction != "console":
+            try:
+                await asyncio.to_thread(store.save, record)
+            except Exception:
+                logger.exception("could not save call to the database")
 
     ctx.add_shutdown_callback(_finalize)
     await ctx.connect()

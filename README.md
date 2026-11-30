@@ -19,6 +19,7 @@ with **measured turn latency** and **per-minute AI + telephony cost**.
 | [poc/pricing.py](poc/pricing.py), [pricing.yaml](pricing.yaml) | Turns usage into $ per call and $ per minute |
 | [scripts/setup_telephony.py](scripts/setup_telephony.py) | One-time Twilio + LiveKit SIP wiring |
 | [scripts/make_call.py](scripts/make_call.py) | Places an outbound call |
+| [poc/store.py](poc/store.py) | Saves call measurements to Postgres |
 | [scripts/report.py](scripts/report.py) | Latency p50/p95 and $/min benchmark |
 
 ## Setup
@@ -57,9 +58,12 @@ lk agent create --secrets-file=.env.agent     # .env.agent: OPENAI_API_KEY, REAL
 ```
 
 On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
-`LIVEKIT_API_SECRET` and `DEMO_PASSCODE` as environment variables. Calls end after
-`MAX_CALL_SECONDS` (default 300). Web calls are previews, not the phone benchmark, and a
-hosted agent does not keep `runs/`.
+`LIVEKIT_API_SECRET`, `DEMO_PASSCODE`, `DATABASE_URL` and `RESULTS_PASSCODE` as environment variables. Calls end after
+`MAX_CALL_SECONDS` (default 300). Web calls are previews, not the phone benchmark.
+
+**Results:** with `DATABASE_URL` (Postgres, e.g. Neon) set for both the agent and the page, each call's
+latency and cost are saved and shown at `/results`. Transcripts and phone numbers are not stored
+in the database. `TURN_SILENCE_MS` switches turn detection; results are grouped by it.
 
 ### 3. Wire up telephony (once)
 
@@ -109,7 +113,7 @@ transport on top (typically 100–300 ms round trip). SOW targets: p50 ≤ 800 m
 multiplied by the unit prices in `pricing.yaml`, as are caller transcription tokens. The
 connected minutes on Twilio and LiveKit are priced per minute (Twilio on phone calls only). **The prices in `pricing.yaml` are
 estimates; check them against each provider's pricing and the client's plans.**
-`--twilio` replaces the Twilio estimate with Twilio's billed figures.
+`--twilio` adds Twilio's billed figures next to the estimate.
 
 ## Not in this POC
 

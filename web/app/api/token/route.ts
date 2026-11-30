@@ -1,15 +1,10 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
+import { matches } from "../../../lib/passcode";
 
 export const runtime = "nodejs";
 
 const AGENT_NAME = "ci-voice-agent"; // must match poc/config.py
-
-function matches(given: unknown, expected: string): boolean {
-  if (typeof given !== "string") return false;
-  const hash = (s: string) => createHash("sha256").update(s).digest();
-  return timingSafeEqual(hash(given), hash(expected));
-}
 
 export async function POST(req: Request) {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, DEMO_PASSCODE } = process.env;
