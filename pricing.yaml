@@ -35,6 +35,14 @@ transcription:
     audio_in: 3.00
     text_out: 5.00
 
+# Separate voice (VOICE_PROVIDER=elevenlabs), USD per 1,000 characters. On a subscription, what
+# you actually pay depends on the plan's included credits.
+tts:
+  eleven_flash_v2_5:       # VERIFY: ElevenLabs pages show 0.04 or 0.05
+    per_1k_chars: 0.05
+  eleven_turbo_v2_5:       # VERIFY
+    per_1k_chars: 0.05
+
 # Telephony and media, USD per minute of connected call time.
 telephony:
   twilio_sip_inbound: 0.0034    # VERIFY: Elastic SIP Trunking origination, US local

@@ -149,7 +149,7 @@ export default function Page() {
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <p className="hint">
-        You are talking to an AI. Your voice and transcript are processed by OpenAI and LiveKit.
+        You are talking to an AI. Your voice and transcript are processed by OpenAI, LiveKit and ElevenLabs.
         Headphones work best.
       </p>
 

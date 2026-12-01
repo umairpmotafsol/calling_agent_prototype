@@ -72,7 +72,7 @@ export default function ResultsPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Calls</th><th>Turn detection</th><th>Turns</th><th>p50</th><th>p95</th>
+                  <th>Calls</th><th>Voice</th><th>Turn detection</th><th>Turns</th><th>p50</th><th>p95</th>
                   <th>Wait for end of turn (median)</th><th>Reply generation (median)</th>
                 </tr>
               </thead>
@@ -80,6 +80,7 @@ export default function ResultsPage() {
                 {data.summary.map((s) => (
                   <tr key={s.key}>
                     <td>{s.direction} ({s.calls})</td>
+                    <td>{s.voice}</td>
                     <td>{s.setting}</td>
                     <td>{s.turns}</td>
                     <Target value={s.p50} limit={800} />
@@ -101,7 +102,7 @@ export default function ResultsPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Calls</th><th>Model</th><th>Turn detection</th><th>Minutes</th><th>AI</th>
+                  <th>Calls</th><th>Voice</th><th>Model</th><th>Turn detection</th><th>Minutes</th><th>AI</th>
                   <th>LiveKit agent</th><th>Telephony</th><th>Total</th>
                 </tr>
               </thead>
@@ -109,6 +110,7 @@ export default function ResultsPage() {
                 {data.summary.map((s) => (
                   <tr key={s.key}>
                     <td>{s.direction} ({s.calls}{s.failed > 0 ? `, ${s.failed} not connected` : ""})</td>
+                    <td>{s.voice}</td>
                     <td>{s.model}</td>
                     <td>{s.setting}</td>
                     <td>{s.minutes.toFixed(1)}</td>
@@ -129,13 +131,14 @@ export default function ResultsPage() {
           <div className="scroll">
             <table>
               <thead>
-                <tr><th>Started</th><th>Type</th><th>Length</th><th>Latency per turn (ms)</th><th>Estimated cost</th></tr>
+                <tr><th>Started</th><th>Type</th><th>Voice</th><th>Length</th><th>Latency per turn (ms)</th><th>Estimated cost</th></tr>
               </thead>
               <tbody>
                 {data.recent.map((c) => (
                   <tr key={c.id}>
                     <td>{new Date(c.startedAt).toLocaleString()}</td>
                     <td>{c.direction}</td>
+                    <td>{c.voice}</td>
                     <td>{c.failed ? "not connected" : `${Math.round(c.durationS)} s`}</td>
                     <td>{c.latencies.map((v) => Math.round(v)).join(", ") || "–"}</td>
                     <td>{usd(c.usd)}</td>

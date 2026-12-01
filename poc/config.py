@@ -17,6 +17,18 @@ AGENT_NAME = "ci-voice-agent"
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1-mini").strip()
 REALTIME_VOICE = os.getenv("REALTIME_VOICE", "marin").strip()
 
+# Who speaks the reply: "openai" (the realtime model itself) or "elevenlabs" (the realtime
+# model writes the reply as text and ElevenLabs speaks it).
+VOICE_PROVIDER = (os.getenv("VOICE_PROVIDER") or "openai").strip().lower()
+if VOICE_PROVIDER not in ("openai", "elevenlabs"):
+    raise ValueError(f"VOICE_PROVIDER must be openai or elevenlabs, not {VOICE_PROVIDER!r}")
+ELEVEN_MODEL = (os.getenv("ELEVEN_MODEL") or "eleven_flash_v2_5").strip()
+ELEVEN_VOICE_ID = os.getenv("ELEVEN_VOICE_ID", "").strip()
+if VOICE_PROVIDER == "elevenlabs" and not ELEVEN_VOICE_ID:
+    raise ValueError("ELEVEN_VOICE_ID is needed when VOICE_PROVIDER=elevenlabs")
+# Shown on the results, where calls are grouped by it.
+VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" else f"OpenAI {REALTIME_VOICE}"
+
 # How OpenAI decides the caller has finished. 0 = semantic (judges the sentence);
 # a number = reply after that many milliseconds of silence.
 TURN_SILENCE_MS = int(os.getenv("TURN_SILENCE_MS") or 0)

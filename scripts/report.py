@@ -37,16 +37,21 @@ def fmt(v: float | None) -> str:
     return "–" if v is None else f"{v:,.0f} ms"
 
 
+def group(c: dict[str, Any]) -> str:
+    """Voices differ in latency and cost, so they are never averaged together."""
+    return f"{c['direction']} ({c.get('settings', {}).get('voice', 'OpenAI marin')})"
+
+
 def latency_section(calls: list[dict[str, Any]]) -> list[str]:
     out = ["## Turn latency (caller stops speaking → agent starts speaking)", "",
-           "| Direction | Turns | p50 | p95 | mean | p50 ≤ 800 ms | p95 ≤ 1,500 ms |",
+           "| Calls | Turns | p50 | p95 | mean | p50 ≤ 800 ms | p95 ≤ 1,500 ms |",
            "|---|---|---|---|---|---|---|"]
     groups: dict[str, list[float]] = defaultdict(list)
     for c in calls:
         for t in c["turns"]:
             v = t["e2e_sdk_ms"] or t["e2e_state_ms"]  # SDK figure, state events as fallback
             if v:
-                groups[c["direction"]].append(v)
+                groups[group(c)].append(v)
     for direction, vals in sorted(groups.items()):
         p50, p95 = pct(vals, 50), pct(vals, 95)
         out.append(f"| {direction} | {len(vals)} | {fmt(p50)} | {fmt(p95)} | {fmt(statistics.fmean(vals))} "
@@ -58,12 +63,12 @@ def latency_section(calls: list[dict[str, Any]]) -> list[str]:
 
 def cost_section(calls: list[dict[str, Any]]) -> list[str]:
     out = ["## Cost per minute (estimated from usage × pricing.yaml)", "",
-           "| Direction | Calls | Minutes | AI $/min | Telephony $/min | Total $/min |",
+           "| Type | Calls | Minutes | AI $/min | Telephony $/min | Total $/min |",
            "|---|---|---|---|---|---|"]
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for c in calls:
         if c["cost"]["minutes"] > 0:
-            groups[c["direction"]].append(c)
+            groups[group(c)].append(c)
     for direction, cs in sorted(groups.items()):
         mins = sum(c["cost"]["minutes"] for c in cs)
         ai = sum(c["cost"]["ai_usd"] for c in cs) / mins

@@ -9,7 +9,7 @@ export type CallRow = {
   id: string;
   direction: string;
   model: string;
-  settings: { turn_silence_ms?: number };
+  settings: { turn_silence_ms?: number; voice?: string };
   started_at: string | Date;
   duration_s: number;
   dial_failed: boolean;
@@ -18,6 +18,8 @@ export type CallRow = {
 };
 
 const latency = (t: Turn) => t.e2e_sdk_ms ?? t.e2e_state_ms;
+// calls from before the voice was recorded all used this one
+const voice = (c: CallRow) => c.settings.voice ?? "OpenAI marin";
 const known = (xs: (number | null)[]) => xs.filter((x): x is number => x != null);
 
 function percentile(values: number[], p: number): number | null {
@@ -44,12 +46,13 @@ export function summarise(calls: CallRow[]) {
   for (const c of calls) {
     // settings and model change latency and cost, so they are never averaged together
     const silence = c.settings.turn_silence_ms;
-    const key = JSON.stringify([c.direction, silence ? `${silence} ms silence` : "semantic", c.model]);
+    const setting = silence ? `${silence} ms silence` : "semantic";
+    const key = JSON.stringify([c.direction, voice(c), setting, c.model]);
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
 
   const summary = [...groups].map(([key, cs]) => {
-    const [direction, setting, model] = JSON.parse(key) as string[];
+    const [direction, voiceLabel, setting, model] = JSON.parse(key) as string[];
     const turns = cs.flatMap((c) => c.turns);
     const ms = known(turns.map(latency));
     const minutes = cs.reduce((n, c) => n + c.cost.minutes, 0);
@@ -58,6 +61,7 @@ export function summarise(calls: CallRow[]) {
     return {
       key,
       direction,
+      voice: voiceLabel,
       setting,
       model,
       minutes,
@@ -81,6 +85,7 @@ export function summarise(calls: CallRow[]) {
     recent: calls.slice(0, 50).map((c) => ({
       id: c.id,
       direction: c.direction,
+      voice: voice(c),
       startedAt: new Date(c.started_at).toISOString(),
       durationS: c.duration_s,
       latencies: known(c.turns.map(latency)),

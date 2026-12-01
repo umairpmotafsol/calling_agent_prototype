@@ -1,5 +1,6 @@
 """Cloud Infotech voice POC: one LiveKit Agents worker for inbound and outbound calls
-and for browser calls from the web demo, running on OpenAI Realtime (speech-to-speech).
+and for browser calls from the web demo, running on OpenAI Realtime. Replies are spoken by
+OpenAI or ElevenLabs (VOICE_PROVIDER).
 
   uv run agent.py console   # talk to it from your mic, no phone needed
   uv run agent.py dev       # take phone and web-demo calls through LiveKit
@@ -18,14 +19,24 @@ import time
 from typing import Any
 
 from livekit import api, rtc
-from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, inference, room_io
+from livekit.agents import NOT_GIVEN, Agent, AgentServer, AgentSession, JobContext, cli, inference, room_io
 from livekit.agents.beta.tools import EndCallTool
-from livekit.plugins import openai
+from livekit.plugins import elevenlabs, openai
 from openai.types.realtime import AudioTranscription, RealtimeReasoning
 from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
-from poc.config import AGENT_NAME, MAX_CALL_SECONDS, REALTIME_MODEL, REALTIME_VOICE, TURN_SILENCE_MS
 from poc import store
+from poc.config import (
+    AGENT_NAME,
+    ELEVEN_MODEL,
+    ELEVEN_VOICE_ID,
+    MAX_CALL_SECONDS,
+    REALTIME_MODEL,
+    REALTIME_VOICE,
+    TURN_SILENCE_MS,
+    VOICE_LABEL,
+    VOICE_PROVIDER,
+)
 from poc.telemetry import CallRecorder
 
 logger = logging.getLogger("poc.agent")
@@ -92,11 +103,14 @@ def build_session(*, phone: bool) -> AgentSession:
         llm=openai.realtime.RealtimeModel(
             model=REALTIME_MODEL,
             voice=REALTIME_VOICE,
+            modalities=["text"] if VOICE_PROVIDER == "elevenlabs" else ["audio"],
             reasoning=RealtimeReasoning(effort="minimal"),
             input_audio_transcription=AudioTranscription(model="gpt-4o-mini-transcribe", language="en"),
             input_audio_noise_reduction="near_field" if phone else "far_field",
             turn_detection=turn_detection(),
-        )
+        ),
+        tts=elevenlabs.TTS(voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL)
+        if VOICE_PROVIDER == "elevenlabs" else NOT_GIVEN,
     )
 
 
@@ -124,7 +138,7 @@ async def entrypoint(ctx: JobContext) -> None:
         call_id=ctx.room.name,
         direction="outbound" if phone else "inbound",
         model=REALTIME_MODEL,
-        settings={"turn_silence_ms": TURN_SILENCE_MS},
+        settings={"turn_silence_ms": TURN_SILENCE_MS, "voice": VOICE_LABEL},
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)

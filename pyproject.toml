@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Cloud Infotech POC: inbound/outbound AI voice calls on LiveKit Agents with latency and cost benchmarking"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "livekit-agents[openai]>=1.9.0",
+    "livekit-agents[elevenlabs,openai]>=1.9.0",
     "livekit-api>=1.2.3",
     "psycopg[binary]>=3.2",
     "python-dotenv>=1.2.4",

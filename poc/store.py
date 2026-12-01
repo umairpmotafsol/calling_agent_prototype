@@ -56,11 +56,11 @@ def load() -> list[dict[str, Any]]:
     with psycopg.connect(database_url(), connect_timeout=5) as conn:
         conn.execute(SCHEMA)
         rows = conn.execute(
-            "SELECT direction, model, extract(epoch FROM started_at)::float8, dial_failed, turns, cost "
+            "SELECT direction, model, settings, extract(epoch FROM started_at)::float8, dial_failed, turns, cost "
             "FROM calls ORDER BY started_at"
         ).fetchall()
     return [
-        {"direction": d, "model": m, "started_at": s, "turns": t, "cost": c,
+        {"direction": d, "model": m, "settings": st, "started_at": s, "turns": t, "cost": c,
          "events": {"dial_error": {}} if failed else {}}
-        for d, m, s, failed, t, c in rows
+        for d, m, st, s, failed, t, c in rows
     ]

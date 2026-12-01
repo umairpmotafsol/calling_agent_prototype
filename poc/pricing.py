@@ -62,6 +62,13 @@ def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: 
                 ai.append(_line("Caller transcription out", u.get("output_tokens", 0), "tokens",
                                 p["text_out"], PER_M))
             continue
+        if u.get("type") == "tts_usage":  # separate voice, billed per character
+            p = _match(prices["tts"], u.get("model", ""))
+            if p is None:
+                unpriced.append(u.get("model", "?"))
+            else:
+                ai.append(_line("ElevenLabs voice", u.get("characters_count", 0), "chars", p["per_1k_chars"], 1000))
+            continue
         if u.get("type") != "llm_usage":
             continue  # turn-detection / interruption usage is not separately billed
         p = _match(prices["realtime"], u.get("model", ""))

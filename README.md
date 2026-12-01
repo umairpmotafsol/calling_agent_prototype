@@ -63,7 +63,8 @@ On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_A
 
 **Results:** with `DATABASE_URL` (Postgres, e.g. Neon) set for both the agent and the page, each call's
 latency and cost are saved and shown at `/results`. Transcripts and phone numbers are not stored
-in the database. `TURN_SILENCE_MS` switches turn detection; results are grouped by it.
+in the database. `TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or
+`elevenlabs`) switches the voice; results are grouped by both.
 
 ### 3. Wire up telephony (once)
 
