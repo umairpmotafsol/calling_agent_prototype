@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Results } from "../../lib/results";
 
@@ -54,6 +55,7 @@ export default function ResultsPage() {
       <h1>Call results</h1>
       <div className="controls">
         <button onClick={load} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
+        <Link className="button" href="/">Back to call</Link>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
 

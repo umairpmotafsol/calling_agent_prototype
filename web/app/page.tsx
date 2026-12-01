@@ -1,6 +1,7 @@
 "use client";
 
 import { createLocalAudioTrack, type LocalAudioTrack, Room, RoomEvent, Track } from "livekit-client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 type Status = "idle" | "connecting" | "waiting" | "live";
@@ -31,14 +32,29 @@ export default function Page() {
   const [lines, setLines] = useState<Line[]>([]);
   const room = useRef<Room | null>(null);
   const audio = useRef<HTMLDivElement>(null);
+  const follow = useRef(true); // keep the newest line in view, unless the visitor scrolls up
 
   useEffect(() => () => void room.current?.disconnect(), []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const page = document.documentElement;
+      follow.current = page.scrollHeight - page.clientHeight - window.scrollY < 80;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (lines.length > 0 && follow.current) window.scrollTo(0, document.documentElement.scrollHeight);
+  }, [lines]);
 
   async function start() {
     setStatus("connecting");
     setError("");
     setLines([]);
     setMuted(false);
+    follow.current = true;
 
     const r = new Room();
     let mic: LocalAudioTrack | undefined;
@@ -115,6 +131,7 @@ export default function Page() {
       {status === "idle" ? (
         <div className="controls">
           <button className="primary" onClick={start}>Start call</button>
+          <Link className="button" href="/results">View results</Link>
         </div>
       ) : (
         <div className="controls">
