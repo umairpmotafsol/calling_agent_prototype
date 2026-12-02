@@ -7,7 +7,14 @@
 
 # OpenAI Realtime, USD per 1M tokens. Matched by model name (longest prefix wins).
 realtime:
-  gpt-realtime-2.1-mini:   # VERIFY: assumed same as gpt-realtime-mini
+  gpt-realtime-2.1:        # OpenAI model page, checked 2026-12-02
+    audio_in: 32.00
+    audio_in_cached: 0.40
+    audio_out: 64.00
+    text_in: 4.00
+    text_in_cached: 0.40
+    text_out: 24.00
+  gpt-realtime-2.1-mini:   # OpenAI model page, checked 2026-12-02
     audio_in: 10.00
     audio_in_cached: 0.30
     audio_out: 20.00

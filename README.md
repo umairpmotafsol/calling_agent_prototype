@@ -66,6 +66,15 @@ latency and cost are saved and shown at `/results`. Transcripts and phone number
 in the database. `TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or
 `elevenlabs`) switches the voice; results are grouped by both.
 
+**Background noise:** the caller's audio is off while Ava gives the greeting, so noise can't cut
+off the AI and recording notice (callers can't talk over it). With `TURN_SILENCE_MS` set,
+`SPEECH_THRESHOLD` (default 0.6) sets how loud sound must be to count as speech.
+
+**Languages:** Ava replies in the caller's language and switches when they do. Set
+`CALLER_LANGUAGES` (e.g. `en,ur`) to the languages callers usually speak. For Urdu, use
+`REALTIME_MODEL=gpt-realtime`: in testing, `gpt-realtime-2.1-mini` gave wrong prices and times
+in about 1 in 3 Urdu answers, while the full model got them all right, at about 3x the cost.
+
 ### 3. Wire up telephony (once)
 
 Fill in the LiveKit and Twilio values in `.env`, including the project's **SIP URI**

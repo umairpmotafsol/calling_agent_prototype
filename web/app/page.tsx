@@ -125,7 +125,8 @@ export default function Page() {
       <h1>Talk to Ava, the AI receptionist</h1>
       <p>
         Ava answers calls for Bright Smile Dental, a made-up clinic. Ask about opening hours,
-        prices or insurance, or try to book a visit.
+        prices or insurance, or try to book a visit. She replies in your language, for example
+        English or Urdu, and switches when you do.
       </p>
 
       {status === "idle" ? (
@@ -155,7 +156,7 @@ export default function Page() {
 
       <ol aria-label="Transcript">
         {lines.map((l) => (
-          <li key={l.id}><b>{l.who}</b>{l.text}</li>
+          <li key={l.id} dir="auto"><b>{l.who}</b>{l.text}</li>
         ))}
       </ol>
       <div ref={audio} hidden />

@@ -3,7 +3,8 @@ import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-serve
 
 export const runtime = "nodejs";
 
-const AGENT_NAME = "ci-voice-agent"; // must match poc/config.py
+// must match the agent's AGENT_NAME (poc/config.py); a local test agent uses its own name
+const AGENT_NAME = process.env.AGENT_NAME || "ci-voice-agent";
 
 export async function POST() {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;

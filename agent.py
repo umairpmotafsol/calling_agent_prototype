@@ -28,11 +28,14 @@ from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVa
 from poc import store
 from poc.config import (
     AGENT_NAME,
+    CALLER_LANGUAGES,
     ELEVEN_MODEL,
     ELEVEN_VOICE_ID,
     MAX_CALL_SECONDS,
     REALTIME_MODEL,
     REALTIME_VOICE,
+    SPEECH_THRESHOLD,
+    TRANSCRIBE_MODEL,
     TURN_SILENCE_MS,
     VOICE_LABEL,
     VOICE_PROVIDER,
@@ -57,19 +60,51 @@ Insurance: most major PPO plans are accepted. Parking: free lot behind the build
 """
 
 STYLE = """\
-This is a phone call. Keep each reply to one or two short sentences in plain spoken
-English, with no lists, symbols or formatting. Never invent facts that are not above:
+This is a phone call. Keep each reply to one or two short sentences of plain speech,
+with no lists, symbols or formatting. Never invent facts that are not above:
 if you don't know, offer to have a team member call back. If asked about a service that is
 not listed, say you're not sure; never say it is or isn't offered. If the caller wants to book,
 take their name and preferred day and time, and say the front desk will confirm by text.
 You cannot see the calendar, so never say a time works or is available.
 Greet and introduce yourself only once, at the start of the call; never repeat it. Answer
-directly, without filler such as "let me think". If you only hear noise or something
-unclear, ask the caller to repeat.
+directly, without filler such as "let me think". Background noise, typing, coughs and
+other people talking nearby are not the caller speaking. If you hear no clear words from the
+caller, don't guess what they said: briefly ask them to repeat.
 When the conversation is finished, say goodbye and end the call.
 """
 
-INBOUND_PROMPT = BUSINESS + "\nYou are answering an incoming call.\n" + STYLE
+LANGUAGE_NAMES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic", "es": "Spanish",
+                  "fr": "French", "pa": "Punjabi", "bn": "Bengali", "zh": "Chinese", "tl": "Tagalog"}
+
+
+def language_rules(expected: list[str]) -> str:
+    rules = (
+        "Language: choose the language of each reply from the caller's latest message alone, "
+        "ignoring the language of earlier messages. If they just spoke English, reply in English, "
+        "even if the call has been in another language until now; if they just spoke another "
+        "language, reply in that language. Only clear words count: noise, a cough or an unclear "
+        "sound has no language, so then keep the language of the caller's last clear words, or "
+        "English if they have not spoken clearly yet. Speak it as a native speaker would on the "
+        "phone, with everyday words. "
+        "Your name is always Ava. Answer exactly the question asked, and give the same facts in "
+        "every language: before you say a price, day or time, check it against the details above. "
+        "You are a woman, so in languages that mark gender, use feminine forms for yourself.\n"
+    )
+    if expected:
+        names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
+        rules += f"Callers usually speak {names}.\n"
+    if "ur" in expected and "hi" not in expected:
+        rules += (
+            "Spoken Urdu and Hindi sound alike; treat such speech as Urdu, use Urdu words rather "
+            "than formal Hindi, and write it in Urdu script. In Urdu, say every number, price and "
+            "time in English words, as Pakistani callers do, for example 'three hundred fifty "
+            "dollars' or 'eight a.m.'. Urdu day names: پیر Monday, منگل Tuesday, بدھ Wednesday, "
+            "جمعرات Thursday, جمعہ Friday, ہفتہ Saturday, اتوار Sunday.\n"
+        )
+    return rules
+
+
+INBOUND_PROMPT = BUSINESS + "\nYou are answering an incoming call.\n" + STYLE + language_rules(CALLER_LANGUAGES)
 INBOUND_GREETING = (
     "Say exactly this, once, then stop and wait for the caller to speak: \"Hi, this is Ava from "
     "Bright Smile Dental. I'm an AI assistant and this call may be recorded. How can I help?\""
@@ -84,6 +119,7 @@ def outbound_prompt(name: str, reason: str) -> str:
         "Bright Smile Dental, and give the reason for the call in one sentence. "
         "If they ask not to be called again, apologise, confirm it, and end the call.\n"
         + STYLE
+        + language_rules(CALLER_LANGUAGES)
     )
 
 
@@ -91,8 +127,22 @@ def outbound_prompt(name: str, reason: str) -> str:
 def turn_detection() -> SemanticVad | ServerVad:
     if TURN_SILENCE_MS:
         return ServerVad(type="server_vad", silence_duration_ms=TURN_SILENCE_MS,
-                         create_response=True, interrupt_response=True)
+                         threshold=SPEECH_THRESHOLD, create_response=True, interrupt_response=True)
     return SemanticVad(type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True)
+
+
+def transcription() -> AudioTranscription:
+    # No fixed language, so any language is transcribed. Newer models take a list of expected
+    # languages; older ones take a text hint.
+    if not CALLER_LANGUAGES:
+        return AudioTranscription(model=TRANSCRIBE_MODEL)
+    if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
+        return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
+    names = ", ".join(LANGUAGE_NAMES.get(c, c) for c in CALLER_LANGUAGES)
+    hint = f"A phone call to a dental clinic. The caller may speak {names}."
+    if "ur" in CALLER_LANGUAGES and "hi" not in CALLER_LANGUAGES:
+        hint += " Write Urdu in Urdu script."
+    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=hint)
 
 
 def build_session(*, phone: bool) -> AgentSession:
@@ -105,7 +155,7 @@ def build_session(*, phone: bool) -> AgentSession:
             voice=REALTIME_VOICE,
             modalities=["text"] if VOICE_PROVIDER == "elevenlabs" else ["audio"],
             reasoning=RealtimeReasoning(effort="minimal"),
-            input_audio_transcription=AudioTranscription(model="gpt-4o-mini-transcribe", language="en"),
+            input_audio_transcription=transcription(),
             input_audio_noise_reduction="near_field" if phone else "far_field",
             turn_detection=turn_detection(),
         ),
@@ -123,6 +173,16 @@ async def _enforce_time_limit(ctx: JobContext) -> None:
         ctx.shutdown("time limit")
 
 
+async def _greet(session: AgentSession, instructions: str) -> None:
+    # The caller's audio is switched off (set_audio_enabled(False) before session.start) until
+    # the greeting finishes, so background noise can't cut off the AI and recording notice.
+    # allow_interruptions=False does not work here: OpenAI's own turn detection ignores it.
+    try:
+        await session.generate_reply(instructions=instructions)
+    finally:
+        session.input.set_audio_enabled(True)
+
+
 def room_options(identity: str | None) -> room_io.RoomOptions:
     if identity:
         return room_io.RoomOptions(participant_identity=identity, delete_room_on_close=True)
@@ -138,7 +198,8 @@ async def entrypoint(ctx: JobContext) -> None:
         call_id=ctx.room.name,
         direction="outbound" if phone else "inbound",
         model=REALTIME_MODEL,
-        settings={"turn_silence_ms": TURN_SILENCE_MS, "voice": VOICE_LABEL},
+        settings={"turn_silence_ms": TURN_SILENCE_MS, "speech_threshold": SPEECH_THRESHOLD,
+                  "voice": VOICE_LABEL, "languages": CALLER_LANGUAGES},
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)
@@ -185,8 +246,9 @@ async def _inbound(ctx: JobContext, session: AgentSession, recorder: CallRecorde
     recorder.answered_at = time.time()
 
     agent = Agent(instructions=INBOUND_PROMPT, tools=[EndCallTool(ignore_on_enter=True)])
+    session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
-    session.generate_reply(instructions=INBOUND_GREETING)
+    await _greet(session, INBOUND_GREETING)
 
 
 async def _outbound(
@@ -203,6 +265,7 @@ async def _outbound(
         instructions=outbound_prompt(meta.get("name", ""), reason),
         tools=[EndCallTool(ignore_on_enter=True)],
     )
+    session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
 
     dial_started = time.time()
@@ -231,7 +294,7 @@ async def _outbound(
 
     recorder.answered_at = time.time()
     recorder.events["ring_time_s"] = round(recorder.answered_at - dial_started, 2)
-    session.generate_reply(instructions="They just answered. Greet them as instructed.")
+    await _greet(session, "They just answered. Greet them as instructed.")
 
 
 if __name__ == "__main__":

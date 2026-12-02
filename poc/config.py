@@ -12,7 +12,7 @@ RUNS_DIR = ROOT / "runs"
 load_dotenv(ROOT / ".env")
 
 # Name the worker registers under; the SIP dispatch rule and make_call.py target it.
-AGENT_NAME = "ci-voice-agent"
+AGENT_NAME = (os.getenv("AGENT_NAME") or "ci-voice-agent").strip()
 
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1-mini").strip()
 REALTIME_VOICE = os.getenv("REALTIME_VOICE", "marin").strip()
@@ -29,9 +29,21 @@ if VOICE_PROVIDER == "elevenlabs" and not ELEVEN_VOICE_ID:
 # Shown on the results, where calls are grouped by it.
 VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" else f"OpenAI {REALTIME_VOICE}"
 
+# Languages callers are expected to speak, as ISO-639-1 codes (e.g. "en,ur"). Ava always
+# replies in the caller's language; this list makes transcription and Urdu/Hindi handling
+# more accurate. Empty = any language.
+CALLER_LANGUAGES = [x.strip().lower() for x in os.getenv("CALLER_LANGUAGES", "").split(",") if x.strip()]
+# Transcribes the caller for the transcript and the call record (not what the model hears).
+TRANSCRIBE_MODEL = (os.getenv("TRANSCRIBE_MODEL") or "gpt-4o-mini-transcribe").strip()
+
 # How OpenAI decides the caller has finished. 0 = semantic (judges the sentence);
 # a number = reply after that many milliseconds of silence.
 TURN_SILENCE_MS = int(os.getenv("TURN_SILENCE_MS") or 0)
+# With TURN_SILENCE_MS set: how loud sound must be to count as the caller speaking (0 to 1,
+# OpenAI's default is 0.5). Higher ignores more background noise but can miss quiet callers.
+SPEECH_THRESHOLD = float(os.getenv("SPEECH_THRESHOLD") or 0.6)
+if not 0 < SPEECH_THRESHOLD < 1:
+    raise ValueError("SPEECH_THRESHOLD must be between 0 and 1")
 
 # Hard limit on call length, enforced by the agent.
 MAX_CALL_SECONDS = int(os.getenv("MAX_CALL_SECONDS") or 300)
