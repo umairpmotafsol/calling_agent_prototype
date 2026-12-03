@@ -9,6 +9,17 @@ type Line = { id: string; who: string; text: string };
 
 const AGENT_TIMEOUT_MS = 45_000; // a sleeping agent can take 10-20 s to wake up
 
+type PhoneStatus = "idle" | "sending" | "starting" | "dialing" | "active" | "ended" | "failed";
+const PHONE_TEXT: Record<PhoneStatus, string> = {
+  idle: "",
+  sending: "Starting the call…",
+  starting: "Ava is getting ready to call…",
+  dialing: "Ringing your phone…",
+  active: "On the call. It will appear on the results page when it ends.",
+  ended: "Call ended. It's on the results page.",
+  failed: "The call didn't connect (no answer, busy or blocked). It's on the results page as not connected.",
+};
+
 const MIC_ERRORS: Record<string, string> = {
   NotAllowedError: "Microphone access is blocked. Allow it from the icon next to the web address, then try again.",
   NotFoundError: "No microphone found. Plug in a headset or microphone and try again.",
@@ -35,6 +46,67 @@ export default function Page() {
   const follow = useRef(true); // keep the newest line in view, unless the visitor scrolls up
 
   useEffect(() => () => void room.current?.disconnect(), []);
+
+  // ---- Ava calls a phone number
+  const [outboundEnabled, setOutboundEnabled] = useState(false);
+  const [phone, setPhone] = useState({ to: "", name: "", passcode: "" });
+  const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>("idle");
+  const [phoneError, setPhoneError] = useState("");
+  const phoneBusy = !["idle", "ended", "failed"].includes(phoneStatus);
+
+  useEffect(() => {
+    fetch("/api/outbound")
+      .then((r) => r.json())
+      .then((d) => setOutboundEnabled(Boolean(d.enabled)))
+      .catch(() => setOutboundEnabled(false));
+  }, []);
+
+  async function callPhone(e: React.FormEvent) {
+    e.preventDefault();
+    setPhoneError("");
+    setPhoneStatus("sending");
+    try {
+      const res = await fetch("/api/outbound", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(phone),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not start the call.");
+      void followCall(data.room);
+    } catch (err) {
+      setPhoneError((err as Error).message);
+      setPhoneStatus("idle");
+    }
+  }
+
+  async function followCall(roomName: string) {
+    const started = Date.now();
+    let connected = false;
+    let seen = false; // the room only shows the call once the agent has joined
+    setPhoneStatus("starting");
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1500));
+      let status = "starting";
+      try {
+        status = (await (await fetch(`/api/outbound?room=${roomName}`)).json()).status ?? "starting";
+      } catch {
+        continue; // a missed poll is not the end of the call
+      }
+      if (status === "dialing" || status === "active") {
+        seen = true;
+        connected ||= status === "active";
+        setPhoneStatus(status);
+      } else if (status === "ended" && (seen || Date.now() - started > 30_000)) {
+        setPhoneStatus(connected ? "ended" : "failed");
+        return;
+      } else if (Date.now() - started > 60_000 && !seen) {
+        setPhoneError("Ava didn't start the call. Please try again in a minute.");
+        setPhoneStatus("idle");
+        return;
+      }
+    }
+  }
 
   useEffect(() => {
     const onScroll = () => {
@@ -153,6 +225,56 @@ export default function Page() {
         You are talking to an AI. Your voice and transcript are processed by OpenAI, LiveKit and ElevenLabs, and the transcript is shown on the results page.
         Headphones work best.
       </p>
+
+      {status === "idle" && outboundEnabled && (
+        <section aria-labelledby="phone-heading">
+          <h2 id="phone-heading">Or let Ava call your phone</h2>
+          <form className="phone" onSubmit={callPhone}>
+            <label>
+              Phone number, with country code
+              <input
+                type="tel"
+                required
+                autoComplete="tel"
+                placeholder="+923001234567"
+                value={phone.to}
+                onChange={(e) => setPhone({ ...phone, to: e.target.value })}
+              />
+            </label>
+            <label>
+              Name
+              <input
+                autoComplete="name"
+                maxLength={60}
+                placeholder="Ahmed"
+                value={phone.name}
+                onChange={(e) => setPhone({ ...phone, name: e.target.value })}
+              />
+            </label>
+            <label>
+              Passcode
+              <input
+                type="password"
+                required
+                autoComplete="off"
+                value={phone.passcode}
+                onChange={(e) => setPhone({ ...phone, passcode: e.target.value })}
+              />
+            </label>
+            <div>
+              <button className="primary" type="submit" disabled={phoneBusy}>
+                {phoneBusy ? "Calling…" : "Call me"}
+              </button>
+            </div>
+          </form>
+          <p role="status">
+            {PHONE_TEXT[phoneStatus]}{" "}
+            {(phoneStatus === "ended" || phoneStatus === "failed") && <Link href="/results">View results</Link>}
+          </p>
+          {phoneError && <p className="error" role="alert">{phoneError}</p>}
+          <p className="hint">Ava calls about an upcoming appointment. Phone calls cost money, so they need the passcode.</p>
+        </section>
+      )}
 
       <ol aria-label="Transcript">
         {lines.map((l) => (
