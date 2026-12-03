@@ -62,13 +62,16 @@ On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_A
 `MAX_CALL_SECONDS` (default 300). Web calls are previews, not the phone benchmark.
 
 **Results:** with `DATABASE_URL` (Postgres, e.g. Neon) set for both the agent and the page, each call's
-latency and cost are saved and shown at `/results`. Transcripts and phone numbers are not stored
-in the database. `TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or
-`elevenlabs`) switches the voice; results are grouped by both.
+latency, cost and transcript are saved and shown at `/results` (click a recent call to see its
+transcript; calls from before transcripts were saved have none). Phone numbers are not stored.
+The results page has no login, so anyone with the link can read the transcripts.
+`TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or `elevenlabs`)
+switches the voice; results are grouped by both.
 
 **Background noise:** the caller's audio is off while Ava gives the greeting, so noise can't cut
 off the AI and recording notice (callers can't talk over it). With `TURN_SILENCE_MS` set,
-`SPEECH_THRESHOLD` (default 0.6) sets how loud sound must be to count as speech.
+`SPEECH_THRESHOLD` (default 0.5) sets how loud sound must be to count as speech. In testing,
+fans, typing and bangs were ignored at 0.5; other people talking nearby still sets Ava off.
 
 **Languages:** Ava replies in the caller's language and switches when they do. Set
 `CALLER_LANGUAGES` (e.g. `en,ur`) to the languages callers usually speak. For Urdu, use

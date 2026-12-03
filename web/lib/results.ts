@@ -5,6 +5,7 @@ export type Turn = {
   end_of_turn_ms: number | null;
   response_ms: number | null;
 };
+export type Line = { who: "caller" | "agent"; text: string; interrupted?: boolean };
 export type CallRow = {
   id: string;
   direction: string;
@@ -15,6 +16,7 @@ export type CallRow = {
   dial_failed: boolean;
   turns: Turn[];
   cost: { minutes: number; lines: { item: string; usd: number }[]; unpriced: string[] };
+  transcript: Line[] | null; // null for calls saved before transcripts were stored
 };
 
 const latency = (t: Turn) => t.e2e_sdk_ms ?? t.e2e_state_ms;
@@ -91,6 +93,7 @@ export function summarise(calls: CallRow[]) {
       latencies: known(c.turns.map(latency)),
       usd: money([c]).total,
       failed: c.dial_failed,
+      transcript: c.transcript,
     })),
   };
 }

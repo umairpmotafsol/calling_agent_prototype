@@ -1,7 +1,7 @@
 """Saves call measurements to Postgres (Neon) so hosted calls survive restarts.
 
-Used only when DATABASE_URL is set. Latency and cost numbers are stored; what people
-said and their phone numbers are not.
+Used only when DATABASE_URL is set. Latency, cost and the call transcript are stored
+(shown on the results page); phone numbers are not.
 """
 
 from __future__ import annotations
@@ -22,9 +22,12 @@ CREATE TABLE IF NOT EXISTS calls (
     duration_s  double precision NOT NULL,
     dial_failed boolean NOT NULL,
     turns       jsonb NOT NULL,
-    cost        jsonb NOT NULL
+    cost        jsonb NOT NULL,
+    transcript  jsonb
 )
 """
+# tables created before transcripts were stored
+ADD_TRANSCRIPT = "ALTER TABLE calls ADD COLUMN IF NOT EXISTS transcript jsonb"
 TURN_KEYS = ("turn", "e2e_sdk_ms", "e2e_state_ms", "end_of_turn_ms", "response_ms")
 
 
@@ -35,8 +38,11 @@ def database_url() -> str:
 def save(record: dict[str, Any]) -> None:
     with psycopg.connect(database_url(), connect_timeout=5) as conn:
         conn.execute(SCHEMA)
+        conn.execute(ADD_TRANSCRIPT)
         conn.execute(
-            "INSERT INTO calls VALUES (%s, %s, %s, %s, to_timestamp(%s), %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            "INSERT INTO calls (id, direction, model, settings, started_at, duration_s, dial_failed,"
+            " turns, cost, transcript)"
+            " VALUES (%s, %s, %s, %s, to_timestamp(%s), %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
             (
                 f"{record['call_id']}-{int(record['started_at'])}",
                 record["direction"],
@@ -47,6 +53,7 @@ def save(record: dict[str, Any]) -> None:
                 "dial_error" in record["events"],
                 Json([{k: t[k] for k in TURN_KEYS} for t in record["turns"]]),
                 Json(record["cost"]),
+                Json(record.get("transcript", [])),
             ),
         )
 

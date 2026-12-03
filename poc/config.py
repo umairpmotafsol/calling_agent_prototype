@@ -41,7 +41,7 @@ TRANSCRIBE_MODEL = (os.getenv("TRANSCRIBE_MODEL") or "gpt-4o-mini-transcribe").s
 TURN_SILENCE_MS = int(os.getenv("TURN_SILENCE_MS") or 0)
 # With TURN_SILENCE_MS set: how loud sound must be to count as the caller speaking (0 to 1,
 # OpenAI's default is 0.5). Higher ignores more background noise but can miss quiet callers.
-SPEECH_THRESHOLD = float(os.getenv("SPEECH_THRESHOLD") or 0.6)
+SPEECH_THRESHOLD = float(os.getenv("SPEECH_THRESHOLD") or 0.5)
 if not 0 < SPEECH_THRESHOLD < 1:
     raise ValueError("SPEECH_THRESHOLD must be between 0 and 1")
 

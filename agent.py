@@ -154,7 +154,10 @@ def build_session(*, phone: bool) -> AgentSession:
             model=REALTIME_MODEL,
             voice=REALTIME_VOICE,
             modalities=["text"] if VOICE_PROVIDER == "elevenlabs" else ["audio"],
-            reasoning=RealtimeReasoning(effort="minimal"),
+            # only the gpt-realtime-2 family reasons; gpt-realtime rejects the option, and with
+            # it the rest of the session settings (transcription, turn detection, noise reduction)
+            reasoning=RealtimeReasoning(effort="minimal") if REALTIME_MODEL.startswith("gpt-realtime-2")
+            else NOT_GIVEN,
             input_audio_transcription=transcription(),
             input_audio_noise_reduction="near_field" if phone else "far_field",
             turn_detection=turn_detection(),

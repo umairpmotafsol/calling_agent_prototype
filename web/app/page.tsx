@@ -150,13 +150,13 @@ export default function Page() {
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <p className="hint">
-        You are talking to an AI. Your voice and transcript are processed by OpenAI, LiveKit and ElevenLabs.
+        You are talking to an AI. Your voice and transcript are processed by OpenAI, LiveKit and ElevenLabs, and the transcript is shown on the results page.
         Headphones work best.
       </p>
 
       <ol aria-label="Transcript">
         {lines.map((l) => (
-          <li key={l.id} dir="auto"><b>{l.who}</b>{l.text}</li>
+          <li key={l.id}><b>{l.who}</b><div dir="auto">{l.text}</div></li>
         ))}
       </ol>
       <div ref={audio} hidden />

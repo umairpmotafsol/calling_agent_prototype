@@ -39,6 +39,32 @@ TURN_FIELDS = ["call_id", "direction", "turn", "e2e_sdk_ms", "e2e_state_ms",
                "end_of_turn_ms", "response_ms", "user_text", "agent_text"]
 
 
+def transcript(session: AgentSession | None) -> list[dict[str, Any]]:
+    """What the caller and the agent said, in order, from the session's history.
+
+    Unlike the per-turn text, this keeps every caller message, including several in a
+    row. Caller lines are OpenAI's transcription, so they can differ from what was said.
+    """
+    if session is None:
+        return []
+    try:
+        items = list(session.history.items)
+    except Exception:  # never lose the call's measurements over the transcript
+        logger.exception("could not read the call transcript")
+        return []
+    lines = []
+    for item in items:
+        if not isinstance(item, ChatMessage) or item.role not in ("user", "assistant"):
+            continue
+        text = (item.text_content or "").strip()
+        if text:
+            line = {"who": "caller" if item.role == "user" else "agent", "text": text}
+            if item.interrupted:
+                line["interrupted"] = True
+            lines.append(line)
+    return lines
+
+
 def _ms(v: float | None) -> float | None:
     return None if v is None else round(v * 1000, 1)
 
@@ -137,6 +163,7 @@ class CallRecorder:
             "ended_at": ended_at,
             "duration_s": round(duration, 2),
             "turns": self.turns,
+            "transcript": transcript(session),
             "usage": self.usage,
             "cost": cost,
             "events": self.events,

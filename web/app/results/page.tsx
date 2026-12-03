@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { Results } from "../../lib/results";
+import { Fragment, useEffect, useState } from "react";
+import type { Line, Results } from "../../lib/results";
 
 const ms = (v: number | null) => (v == null ? "–" : `${Math.round(v).toLocaleString("en-US")} ms`);
 const usd = (v: number | null) => (v == null ? "not measured" : `$${v.toFixed(4)}`);
@@ -13,10 +13,34 @@ function Target({ value, limit }: { value: number | null; limit: number }) {
   return <td className={ok ? "" : "error"}>{ms(value)} {ok ? "✓" : "✗"}</td>;
 }
 
+function Transcript({ lines }: { lines: Line[] | null }) {
+  if (lines == null) return <p className="hint">No transcript: this call was made before transcripts were saved.</p>;
+  if (!lines.length) return <p className="hint">Nothing was said on this call.</p>;
+  return (
+    <ol className="transcript" aria-label="Transcript">
+      {lines.map((l, i) => (
+        <li key={i}>
+          <b>{l.who === "agent" ? "Ava" : "Caller"}{l.interrupted ? " (cut off)" : ""}</b>
+          <div dir="auto">{l.text}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function ResultsPage() {
   const [data, setData] = useState<Results | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+
+  function toggle(id: string) {
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   async function load() {
     setBusy(true);
@@ -131,19 +155,47 @@ export default function ResultsPage() {
           <div className="scroll">
             <table>
               <thead>
-                <tr><th>Started</th><th>Type</th><th>Voice</th><th>Length</th><th>Latency per turn (ms)</th><th>Estimated cost</th></tr>
+                <tr><th><span className="visually-hidden">Transcript</span></th><th>Started</th><th>Type</th><th>Voice</th><th>Length</th><th>Latency per turn (ms)</th><th>Estimated cost</th></tr>
               </thead>
               <tbody>
-                {data.recent.map((c) => (
-                  <tr key={c.id}>
-                    <td>{new Date(c.startedAt).toLocaleString()}</td>
-                    <td>{c.direction}</td>
-                    <td>{c.voice}</td>
-                    <td>{c.failed ? "not connected" : `${Math.round(c.durationS)} s`}</td>
-                    <td>{c.latencies.map((v) => Math.round(v)).join(", ") || "–"}</td>
-                    <td>{usd(c.usd)}</td>
-                  </tr>
-                ))}
+                {data.recent.map((c) => {
+                  const shown = open.has(c.id);
+                  const panel = `transcript-${c.id}`;
+                  return (
+                    <Fragment key={c.id}>
+                      <tr className="expandable" onClick={() => toggle(c.id)}>
+                        <td>
+                          <button
+                            className="expand"
+                            aria-expanded={shown}
+                            aria-controls={panel}
+                            aria-label={shown ? "Hide transcript" : "Show transcript"}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggle(c.id);
+                            }}
+                          >
+                            {shown ? "▾" : "▸"}
+                          </button>
+                        </td>
+                        <td>{new Date(c.startedAt).toLocaleString()}</td>
+                        <td>{c.direction}</td>
+                        <td>{c.voice}</td>
+                        <td>{c.failed ? "not connected" : `${Math.round(c.durationS)} s`}</td>
+                        <td>{c.latencies.map((v) => Math.round(v)).join(", ") || "–"}</td>
+                        <td>{usd(c.usd)}</td>
+                      </tr>
+                      {shown && (
+                        <tr id={panel} className="transcript-row">
+                          <td />
+                          <td colSpan={6}>
+                            <Transcript lines={c.transcript} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

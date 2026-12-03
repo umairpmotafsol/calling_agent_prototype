@@ -19,3 +19,11 @@ h2 { margin: 2rem 0 .25rem; font-size: 1.15rem; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: .5rem .75rem .5rem 0; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: .85rem; }
+tr.expandable { cursor: pointer; }
+tr.expandable:hover { background: #8881; }
+button.expand { padding: .1rem .5rem; font-weight: 400; line-height: 1.2; }
+tr.transcript-row > td { padding-bottom: 1rem; }
+ol.transcript { margin: 0; max-width: 44rem; }
+ol.transcript li { text-align: start; }
+ol.transcript li:first-child { border-top: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

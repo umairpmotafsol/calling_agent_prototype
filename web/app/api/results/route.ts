@@ -15,7 +15,9 @@ export async function GET() {
   try {
     pool ??= new Pool({ connectionString: DATABASE_URL, max: 1, connectionTimeoutMillis: 10_000 });
     const { rows } = await pool.query<CallRow>(
-      `SELECT id, direction, model, settings, started_at, duration_s, dial_failed, turns, cost
+      // to_jsonb: tables made before transcripts were stored have no transcript column yet
+      `SELECT id, direction, model, settings, started_at, duration_s, dial_failed, turns, cost,
+              to_jsonb(calls) -> 'transcript' AS transcript
        FROM calls ORDER BY started_at DESC LIMIT 1000`,
     );
     return Response.json(summarise(rows), { headers: { "Cache-Control": "no-store" } });
