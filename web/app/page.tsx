@@ -36,6 +36,17 @@ async function openMicrophone(): Promise<LocalAudioTrack> {
   }
 }
 
+// put `line` after the k-th of Ava's lines and any of the caller's lines already there
+function insertAfterAva(lines: Line[], line: Line, k: number): Line[] {
+  let seen = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].who !== "Ava") continue;
+    if (seen === k) return [...lines.slice(0, i), line, ...lines.slice(i)];
+    seen++;
+  }
+  return [...lines, line];
+}
+
 export default function Page() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
@@ -147,8 +158,14 @@ export default function Page() {
       setStatus("idle");
     });
     r.registerTextStreamHandler("lk.transcription", async (reader, { identity }) => {
+      // the caller's own lines come from "caller.text" below; OpenAI's live version of them
+      // often writes English in Urdu script for Pakistani accents
+      if (identity === r.localParticipant.identity) {
+        await reader.readAll().catch(() => undefined);
+        return;
+      }
       const id = reader.info.attributes?.["lk.segment_id"] ?? reader.info.id;
-      const who = identity === r.localParticipant.identity ? "You" : "Ava";
+      const who = "Ava";
       let text = "";
       try {
         for await (const chunk of reader) {
@@ -160,6 +177,17 @@ export default function Page() {
         }
       } catch {
         // the call ended mid-sentence; keep what was received
+      }
+    });
+    // each caller sentence, transcribed by the agent once it is finished; k = how many of
+    // Ava's replies had started before it, which says where it goes
+    r.registerTextStreamHandler("caller.text", async (reader) => {
+      try {
+        const { id, k, text } = JSON.parse(await reader.readAll());
+        const line = { id: `you-${id}`, who: "You", text: String(text) };
+        setLines((prev) => (prev.some((l) => l.id === line.id) ? prev : insertAfterAva(prev, line, Number(k))));
+      } catch {
+        // a malformed or cut-off message; skip it
       }
     });
 
