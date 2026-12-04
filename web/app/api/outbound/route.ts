@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { AgentDispatchClient, RoomServiceClient } from "livekit-server-sdk";
 
 export const runtime = "nodejs";
@@ -10,21 +10,17 @@ const E164 = /^\+[1-9]\d{6,14}$/;
 const ROOM = /^out-[0-9a-f]{16}$/;
 
 function config() {
-  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, OUTBOUND_PASSCODE, OUTBOUND_COUNTRY_CODES } = process.env;
+  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, OUTBOUND_COUNTRY_CODES } = process.env;
   if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) return null;
   return {
     url: LIVEKIT_URL,
     key: LIVEKIT_API_KEY,
     secret: LIVEKIT_API_SECRET,
-    // calls cost money and reach real people, so the site only places them with this passcode
-    passcode: OUTBOUND_PASSCODE ?? "",
     // e.g. "+92,+1"; empty allows any country that Twilio's geo permissions allow
     countries: (OUTBOUND_COUNTRY_CODES ?? "").split(",").map((c) => c.trim()).filter(Boolean),
   };
 }
 
-const sha = (s: string) => createHash("sha256").update(s).digest();
-const sameSecret = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 // GET            -> { enabled }      whether the page should offer outbound calls
@@ -32,7 +28,7 @@ const fail = (error: string, status: number) => Response.json({ error }, { statu
 export async function GET(req: Request) {
   const cfg = config();
   const room = new URL(req.url).searchParams.get("room");
-  if (!room) return Response.json({ enabled: Boolean(cfg?.passcode) });
+  if (!room) return Response.json({ enabled: Boolean(cfg) });
   if (!cfg) return fail("The demo is not configured yet.", 500);
   if (!ROOM.test(room)) return fail("Unknown call.", 400);
 
@@ -52,9 +48,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const cfg = config();
   if (!cfg) return fail("The demo is not configured yet.", 500);
-  if (!cfg.passcode) return fail("Outbound calls are turned off on this site.", 403);
 
-  let body: { to?: unknown; name?: unknown; passcode?: unknown };
+  let body: { to?: unknown; name?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -62,9 +57,7 @@ export async function POST(req: Request) {
   }
   const to = String(body.to ?? "").replace(/[\s()-]/g, "");
   const name = String(body.name ?? "").trim().slice(0, 60);
-  const passcode = String(body.passcode ?? "");
 
-  if (!sameSecret(passcode, cfg.passcode)) return fail("Wrong passcode.", 403);
   if (!E164.test(to)) return fail("Enter the number with its country code, like +923001234567.", 400);
   if (cfg.countries.length && !cfg.countries.some((c) => to.startsWith(c))) {
     return fail(`This site can only call numbers starting with ${cfg.countries.join(" or ")}.`, 400);

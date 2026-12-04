@@ -49,7 +49,7 @@ export default function Page() {
 
   // ---- Ava calls a phone number
   const [outboundEnabled, setOutboundEnabled] = useState(false);
-  const [phone, setPhone] = useState({ to: "", name: "", passcode: "" });
+  const [phone, setPhone] = useState({ to: "", name: "" });
   const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>("idle");
   const [phoneError, setPhoneError] = useState("");
   const phoneBusy = !["idle", "ended", "failed"].includes(phoneStatus);
@@ -251,16 +251,6 @@ export default function Page() {
                 onChange={(e) => setPhone({ ...phone, name: e.target.value })}
               />
             </label>
-            <label>
-              Passcode
-              <input
-                type="password"
-                required
-                autoComplete="off"
-                value={phone.passcode}
-                onChange={(e) => setPhone({ ...phone, passcode: e.target.value })}
-              />
-            </label>
             <div>
               <button className="primary" type="submit" disabled={phoneBusy}>
                 {phoneBusy ? "Calling…" : "Call me"}
@@ -272,7 +262,7 @@ export default function Page() {
             {(phoneStatus === "ended" || phoneStatus === "failed") && <Link href="/results">View results</Link>}
           </p>
           {phoneError && <p className="error" role="alert">{phoneError}</p>}
-          <p className="hint">Ava calls about an upcoming appointment. Phone calls cost money, so they need the passcode.</p>
+          <p className="hint">Ava calls about an upcoming appointment.</p>
         </section>
       )}
 

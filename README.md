@@ -103,9 +103,9 @@ uv run agent.py dev                           # keep running in one terminal
   uv run scripts/make_call.py --to +1XXXXXXXXXX --name John
   uv run scripts/make_call.py --to +1XXXXXXXXXX --name Sarah --reason "following up on her teeth whitening enquiry"
   ```
-- **Outbound from the web page:** set `OUTBOUND_PASSCODE` (and optionally `OUTBOUND_COUNTRY_CODES`,
-  e.g. `+92,+1`) in the web app's environment. The home page then shows "Or let Ava call your
-  phone": number, name and passcode. The live agent needs `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` and
+- **Outbound from the web page:** the home page shows "Or let Ava call your phone": number and
+  name. Anyone with the link can use it, so set `OUTBOUND_COUNTRY_CODES` (e.g. `+92,+1`) in the
+  web app's environment to limit which countries it calls. The live agent needs `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` and
   `TWILIO_PHONE_NUMBER` in `.env.agent`. Calls show on the results page as outbound.
 
 ### 5. Benchmark report
