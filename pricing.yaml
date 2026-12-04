@@ -41,6 +41,9 @@ transcription:
   gpt-4o-mini-transcribe:  # VERIFY
     audio_in: 3.00
     text_out: 5.00
+  gpt-4o-transcribe:  # VERIFY
+    audio_in: 6.00
+    text_out: 10.00
 
 # Separate voice (VOICE_PROVIDER=elevenlabs), USD per 1,000 characters. On a subscription, what
 # you actually pay depends on the plan's included credits.

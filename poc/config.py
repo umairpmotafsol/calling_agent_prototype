@@ -34,7 +34,8 @@ VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" els
 # more accurate. Empty = any language.
 CALLER_LANGUAGES = [x.strip().lower() for x in os.getenv("CALLER_LANGUAGES", "").split(",") if x.strip()]
 # Transcribes the caller for the transcript and the call record (not what the model hears).
-TRANSCRIBE_MODEL = (os.getenv("TRANSCRIBE_MODEL") or "gpt-4o-mini-transcribe").strip()
+# gpt-4o-transcribe: in testing, the mini model wrote Urdu in Hindi script.
+TRANSCRIBE_MODEL = (os.getenv("TRANSCRIBE_MODEL") or "gpt-4o-transcribe").strip()
 
 # How OpenAI decides the caller has finished. 0 = semantic (judges the sentence);
 # a number = reply after that many milliseconds of silence.

@@ -138,10 +138,15 @@ def transcription() -> AudioTranscription:
         return AudioTranscription(model=TRANSCRIBE_MODEL)
     if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
         return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
-    names = ", ".join(LANGUAGE_NAMES.get(c, c) for c in CALLER_LANGUAGES)
-    hint = f"A phone call to a dental clinic. The caller may speak {names}."
+    names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in CALLER_LANGUAGES)
+    hint = f"A phone call to a dental clinic. The caller may speak {names}"
+    hint += " and may switch between them." if len(CALLER_LANGUAGES) > 1 else "."
+    # without these, a Pakistani accent turns English "okay" or "perfect" into Urdu script,
+    # and Urdu often comes out in Hindi script
+    if "en" in CALLER_LANGUAGES and len(CALLER_LANGUAGES) > 1:
+        hint += " Write English in English letters, even short words like okay, yes or perfect."
     if "ur" in CALLER_LANGUAGES and "hi" not in CALLER_LANGUAGES:
-        hint += " Write Urdu in Urdu script."
+        hint += " Write Urdu in Urdu script, never in Hindi (Devanagari) script."
     return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=hint)
 
 
