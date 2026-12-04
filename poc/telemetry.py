@@ -39,11 +39,13 @@ TURN_FIELDS = ["call_id", "direction", "turn", "e2e_sdk_ms", "e2e_state_ms",
                "end_of_turn_ms", "response_ms", "user_text", "agent_text"]
 
 
-def transcript(session: AgentSession | None) -> list[dict[str, Any]]:
+def transcript(session: AgentSession | None,
+               caller_lines: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """What the caller and the agent said, in order, from the session's history.
 
     Unlike the per-turn text, this keeps every caller message, including several in a
-    row. Caller lines are OpenAI's transcription, so they can differ from what was said.
+    row. With `caller_lines` (poc/caller_text.py: [{"t", "text"}], transcribed after the
+    call) those replace the Realtime session's less accurate caller lines, placed by time.
     """
     if session is None:
         return []
@@ -52,17 +54,22 @@ def transcript(session: AgentSession | None) -> list[dict[str, Any]]:
     except Exception:  # never lose the call's measurements over the transcript
         logger.exception("could not read the call transcript")
         return []
-    lines = []
+    timed: list[tuple[float, dict[str, Any]]] = []
     for item in items:
         if not isinstance(item, ChatMessage) or item.role not in ("user", "assistant"):
+            continue
+        if item.role == "user" and caller_lines is not None:
             continue
         text = (item.text_content or "").strip()
         if text:
             line = {"who": "caller" if item.role == "user" else "agent", "text": text}
             if item.interrupted:
                 line["interrupted"] = True
-            lines.append(line)
-    return lines
+            timed.append((item.created_at, line))
+    for c in caller_lines or []:
+        timed.append((c["t"], {"who": "caller", "text": c["text"]}))
+    timed.sort(key=lambda x: x[0])  # stable, so history order holds for equal times
+    return [line for _, line in timed]
 
 
 def _ms(v: float | None) -> float | None:
@@ -141,13 +148,17 @@ class CallRecorder:
         # cumulative totals per model; keep the latest snapshot
         self.usage = [u.model_dump() for u in ev.usage.model_usage]
 
-    def finalize(self, session: AgentSession | None = None) -> dict[str, Any]:
+    def finalize(self, session: AgentSession | None = None,
+                 caller_lines: list[dict[str, Any]] | None = None,
+                 extra_usage: dict[str, Any] | None = None) -> dict[str, Any]:
         ended_at = time.time()
         if session is not None:
             try:
                 self.usage = [u.model_dump() for u in session.usage.model_usage]
             except Exception:  # session already torn down; keep the last snapshot
                 pass
+        if extra_usage:
+            self.usage = [*self.usage, extra_usage]
 
         # billable time starts when the call connects; a call that never did has none
         connected_at = self.answered_at or ended_at
@@ -163,7 +174,7 @@ class CallRecorder:
             "ended_at": ended_at,
             "duration_s": round(duration, 2),
             "turns": self.turns,
-            "transcript": transcript(session),
+            "transcript": transcript(session, caller_lines),
             "usage": self.usage,
             "cost": cost,
             "events": self.events,

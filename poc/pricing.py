@@ -57,10 +57,9 @@ def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: 
             if p is None:
                 unpriced.append(u.get("model", "?"))
             else:
-                ai.append(_line("Caller transcription in", u.get("input_tokens", 0), "tokens",
-                                p["audio_in"], PER_M))
-                ai.append(_line("Caller transcription out", u.get("output_tokens", 0), "tokens",
-                                p["text_out"], PER_M))
+                name = u.get("label", "Caller transcription")
+                ai.append(_line(f"{name} in", u.get("input_tokens", 0), "tokens", p["audio_in"], PER_M))
+                ai.append(_line(f"{name} out", u.get("output_tokens", 0), "tokens", p["text_out"], PER_M))
             continue
         if u.get("type") == "tts_usage":  # separate voice, billed per character
             p = _match(prices["tts"], u.get("model", ""))

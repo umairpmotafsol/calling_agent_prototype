@@ -26,6 +26,7 @@ from openai.types.realtime import AudioTranscription, RealtimeReasoning
 from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
 from poc import store
+from poc.caller_text import CallerAudio
 from poc.config import (
     AGENT_NAME,
     CALLER_LANGUAGES,
@@ -131,13 +132,10 @@ def turn_detection() -> SemanticVad | ServerVad:
     return SemanticVad(type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True)
 
 
-def transcription() -> AudioTranscription:
-    # No fixed language, so any language is transcribed. Newer models take a list of expected
-    # languages; older ones take a text hint.
+def transcription_hint() -> str | None:
+    """Tells the transcriber which languages to expect and which script to write them in."""
     if not CALLER_LANGUAGES:
-        return AudioTranscription(model=TRANSCRIBE_MODEL)
-    if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
-        return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
+        return None
     names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in CALLER_LANGUAGES)
     hint = f"A phone call to a dental clinic. The caller may speak {names}"
     hint += " and may switch between them." if len(CALLER_LANGUAGES) > 1 else "."
@@ -147,7 +145,18 @@ def transcription() -> AudioTranscription:
         hint += " Write English in English letters, even short words like okay, yes or perfect."
     if "ur" in CALLER_LANGUAGES and "hi" not in CALLER_LANGUAGES:
         hint += " Write Urdu in Urdu script, never in Hindi (Devanagari) script."
-    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=hint)
+    return hint
+
+
+def transcription() -> AudioTranscription:
+    # No fixed language, so any language is transcribed. Newer models take a list of expected
+    # languages; older ones take a text hint. These live caller lines are replaced in the
+    # saved transcript by poc/caller_text.py, which is more accurate for mixed English/Urdu.
+    if not CALLER_LANGUAGES:
+        return AudioTranscription(model=TRANSCRIBE_MODEL)
+    if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
+        return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
+    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=transcription_hint())
 
 
 def build_session(*, phone: bool) -> AgentSession:
@@ -211,6 +220,8 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)
+    caller_audio = CallerAudio(transcription_hint())
+    caller_audio.attach(session)
 
     limit = None if ctx.is_fake_job() else asyncio.create_task(_enforce_time_limit(ctx))
 
@@ -219,7 +230,12 @@ async def entrypoint(ctx: JobContext) -> None:
             limit.cancel()
         if recorder.answered_at is None and "dial_error" not in recorder.events:
             return  # nobody joined, so there is no call to record
-        record = recorder.finalize(session)
+        caller_lines = None
+        try:
+            caller_lines = await asyncio.wait_for(caller_audio.lines(), 40)
+        except Exception:  # keep the Realtime session's caller lines instead
+            logger.exception("could not transcribe the caller's audio after the call")
+        record = recorder.finalize(session, caller_lines, caller_audio.usage)
         if store.database_url() and recorder.direction != "console":
             try:
                 await asyncio.to_thread(store.save, record)
@@ -230,12 +246,14 @@ async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
 
     if phone:
-        await _outbound(ctx, session, recorder, meta)
+        await _outbound(ctx, session, recorder, caller_audio, meta)
     else:
-        await _inbound(ctx, session, recorder)
+        await _inbound(ctx, session, recorder, caller_audio)
 
 
-async def _inbound(ctx: JobContext, session: AgentSession, recorder: CallRecorder) -> None:
+async def _inbound(
+    ctx: JobContext, session: AgentSession, recorder: CallRecorder, caller_audio: CallerAudio
+) -> None:
     identity = None
     recorder.direction = "console"
     if not ctx.is_fake_job():  # console mode has no remote participant
@@ -251,6 +269,7 @@ async def _inbound(ctx: JobContext, session: AgentSession, recorder: CallRecorde
             recorder.events["caller_number"] = participant.attributes.get("sip.phoneNumber")
         else:
             recorder.direction = "web"
+        caller_audio.listen(ctx.room, identity)
     recorder.answered_at = time.time()
 
     agent = Agent(instructions=INBOUND_PROMPT, tools=[EndCallTool(ignore_on_enter=True)])
@@ -260,7 +279,8 @@ async def _inbound(ctx: JobContext, session: AgentSession, recorder: CallRecorde
 
 
 async def _outbound(
-    ctx: JobContext, session: AgentSession, recorder: CallRecorder, meta: dict[str, Any]
+    ctx: JobContext, session: AgentSession, recorder: CallRecorder, caller_audio: CallerAudio,
+    meta: dict[str, Any],
 ) -> None:
     phone = meta["phone_number"]
     identity = f"callee-{phone.lstrip('+')}"
@@ -275,6 +295,7 @@ async def _outbound(
     )
     session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
+    caller_audio.listen(ctx.room, identity)
 
     dial_started = time.time()
     try:
