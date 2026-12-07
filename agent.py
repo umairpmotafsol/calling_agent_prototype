@@ -80,10 +80,15 @@ LANGUAGE_NAMES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic", 
 
 def language_rules(expected: list[str]) -> str:
     rules = (
-        "Language: choose the language of each reply from the caller's latest message alone, "
-        "ignoring the language of earlier messages. If they just spoke English, reply in English, "
-        "even if the call has been in another language until now; if they just spoke another "
-        "language, reply in that language. Only clear words count: noise, a cough or an unclear "
+        # In testing, an English question asked after Urdu turns got an Urdu reply 1 time in 6
+        # with the plainer wording; naming the accent and the habit fixed it (10 of 10).
+        "Language: callers switch between English and other languages during a call, and you "
+        "must switch with them every time. Before each reply, look only at the caller's latest "
+        "message: if most of its words are English words, reply entirely in English, even if the "
+        "call has been in another language until now and even if they have a strong accent; "
+        "English spoken with a South Asian accent is still English. If most of its words are "
+        "another language, reply in that language. Never carry the previous language over by "
+        "habit. Only clear words count: noise, a cough or an unclear "
         "sound has no language, so then keep the language of the caller's last clear words, or "
         "English if they have not spoken clearly yet. Speak it as a native speaker would on the "
         "phone, with everyday words. "

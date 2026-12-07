@@ -164,7 +164,12 @@ class CallerAudio:
         spans = self._sentence_spans(self._chunks[-1][0])
         # sentences already done live are reused; the rest (e.g. the last one) are done now
         tasks = [self._sentences.get(s) or asyncio.create_task(self._transcribe(s, e)) for s, e in spans]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            if self._client is not None:  # else it is closed after the job's event loop, which logs errors
+                await self._client.close()
+                self._client = None
         failed = [r for r in results if isinstance(r, BaseException)]
         if failed:
             logger.warning("%d of %d caller lines could not be transcribed: %s", len(failed), len(spans), failed[0])
