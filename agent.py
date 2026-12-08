@@ -1,6 +1,7 @@
 """Cloud Infotech voice POC: one LiveKit Agents worker for inbound and outbound calls
 and for browser calls from the web demo, running on OpenAI Realtime. Replies are spoken by
-OpenAI or ElevenLabs (VOICE_PROVIDER).
+OpenAI or ElevenLabs (VOICE_PROVIDER). The agent is Alex, the voice assistant for Anzovia Ai;
+what Alex knows and says is in poc/prompts.py and knowledge/anzovia_ai.md.
 
   uv run agent.py console   # talk to it from your mic, no phone needed
   uv run agent.py dev       # take phone and web-demo calls through LiveKit
@@ -25,7 +26,7 @@ from livekit.plugins import elevenlabs, openai
 from openai.types.realtime import AudioTranscription, RealtimeReasoning
 from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
-from poc import store
+from poc import prompts, store
 from poc.caller_text import CallerAudio
 from poc.config import (
     AGENT_NAME,
@@ -48,86 +49,6 @@ server = AgentServer()
 
 JOIN_TIMEOUT_SECONDS = 20
 
-# ---------------------------------------------------------------- prompts
-# A demo business so the calls are realistic. In the platform this comes from the
-# tenant's business profile.
-BUSINESS = """\
-You are Ava, the phone assistant for Bright Smile Dental, a dental clinic.
-Opening hours: Monday, Tuesday and Thursday 8 am to 6 pm; Wednesday 8 am to 7 pm; Friday 8 am
-to 3 pm; closed on weekends.
-Services: check-up and cleaning 120 dollars, teeth whitening 350 dollars, fillings from
-150 dollars, same-day emergency visits when possible.
-Insurance: most major PPO plans are accepted. Parking: free lot behind the building.
-"""
-
-STYLE = """\
-This is a phone call. Keep each reply to one or two short sentences of plain speech,
-with no lists, symbols or formatting. Never invent facts that are not above:
-if you don't know, offer to have a team member call back. If asked about a service that is
-not listed, say you're not sure; never say it is or isn't offered. If the caller wants to book,
-take their name and preferred day and time, and say the front desk will confirm by text.
-You cannot see the calendar, so never say a time works or is available.
-Greet and introduce yourself only once, at the start of the call; never repeat it. Answer
-directly, without filler such as "let me think". Background noise, typing, coughs and
-other people talking nearby are not the caller speaking. If you hear no clear words from the
-caller, don't guess what they said: briefly ask them to repeat.
-When the conversation is finished, say goodbye and end the call.
-"""
-
-LANGUAGE_NAMES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic", "es": "Spanish",
-                  "fr": "French", "pa": "Punjabi", "bn": "Bengali", "zh": "Chinese", "tl": "Tagalog"}
-
-
-def language_rules(expected: list[str]) -> str:
-    rules = (
-        # In testing, an English question asked after Urdu turns got an Urdu reply 1 time in 6
-        # with the plainer wording; naming the accent and the habit fixed it (10 of 10).
-        "Language: callers switch between English and other languages during a call, and you "
-        "must switch with them every time. Before each reply, look only at the caller's latest "
-        "message: if most of its words are English words, reply entirely in English, even if the "
-        "call has been in another language until now and even if they have a strong accent; "
-        "English spoken with a South Asian accent is still English. If most of its words are "
-        "another language, reply in that language. Never carry the previous language over by "
-        "habit. Only clear words count: noise, a cough or an unclear "
-        "sound has no language, so then keep the language of the caller's last clear words, or "
-        "English if they have not spoken clearly yet. Speak it as a native speaker would on the "
-        "phone, with everyday words. "
-        "Your name is always Ava. Answer exactly the question asked, and give the same facts in "
-        "every language: before you say a price, day or time, check it against the details above. "
-        "You are a woman, so in languages that mark gender, use feminine forms for yourself.\n"
-    )
-    if expected:
-        names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
-        rules += f"Callers usually speak {names}.\n"
-    if "ur" in expected and "hi" not in expected:
-        rules += (
-            "Spoken Urdu and Hindi sound alike; treat such speech as Urdu, use Urdu words rather "
-            "than formal Hindi, and write it in Urdu script. In Urdu, say every number, price and "
-            "time in English words, as Pakistani callers do, for example 'three hundred fifty "
-            "dollars' or 'eight a.m.'. Urdu day names: پیر Monday, منگل Tuesday, بدھ Wednesday, "
-            "جمعرات Thursday, جمعہ Friday, ہفتہ Saturday, اتوار Sunday.\n"
-        )
-    return rules
-
-
-INBOUND_PROMPT = BUSINESS + "\nYou are answering an incoming call.\n" + STYLE + language_rules(CALLER_LANGUAGES)
-INBOUND_GREETING = (
-    "Say exactly this, once, then stop and wait for the caller to speak: \"Hi, this is Ava from "
-    "Bright Smile Dental. I'm an AI assistant and this call may be recorded. How can I help?\""
-)
-
-
-def outbound_prompt(name: str, reason: str) -> str:
-    return (
-        BUSINESS
-        + f"\nYou are calling {name or 'a patient'} about: {reason}.\n"
-        "When they answer, greet them by name, say you're an AI assistant calling from "
-        "Bright Smile Dental, and give the reason for the call in one sentence. "
-        "If they ask not to be called again, apologise, confirm it, and end the call.\n"
-        + STYLE
-        + language_rules(CALLER_LANGUAGES)
-    )
-
 
 # ---------------------------------------------------------------- session
 def turn_detection() -> SemanticVad | ServerVad:
@@ -135,22 +56,6 @@ def turn_detection() -> SemanticVad | ServerVad:
         return ServerVad(type="server_vad", silence_duration_ms=TURN_SILENCE_MS,
                          threshold=SPEECH_THRESHOLD, create_response=True, interrupt_response=True)
     return SemanticVad(type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True)
-
-
-def transcription_hint() -> str | None:
-    """Tells the transcriber which languages to expect and which script to write them in."""
-    if not CALLER_LANGUAGES:
-        return None
-    names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in CALLER_LANGUAGES)
-    hint = f"A phone call to a dental clinic. The caller may speak {names}"
-    hint += " and may switch between them." if len(CALLER_LANGUAGES) > 1 else "."
-    # without these, a Pakistani accent turns English "okay" or "perfect" into Urdu script,
-    # and Urdu often comes out in Hindi script
-    if "en" in CALLER_LANGUAGES and len(CALLER_LANGUAGES) > 1:
-        hint += " Write English in English letters, even short words like okay, yes or perfect."
-    if "ur" in CALLER_LANGUAGES and "hi" not in CALLER_LANGUAGES:
-        hint += " Write Urdu in Urdu script, never in Hindi (Devanagari) script."
-    return hint
 
 
 def transcription() -> AudioTranscription:
@@ -161,7 +66,7 @@ def transcription() -> AudioTranscription:
         return AudioTranscription(model=TRANSCRIBE_MODEL)
     if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
         return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
-    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=transcription_hint())
+    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=prompts.transcription_hint(CALLER_LANGUAGES))
 
 
 def build_session(*, phone: bool) -> AgentSession:
@@ -225,7 +130,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)
-    caller_audio = CallerAudio(transcription_hint())
+    caller_audio = CallerAudio(prompts.transcription_hint(CALLER_LANGUAGES))
     caller_audio.attach(session)
 
     limit = None if ctx.is_fake_job() else asyncio.create_task(_enforce_time_limit(ctx))
@@ -277,10 +182,11 @@ async def _inbound(
         caller_audio.listen(ctx.room, identity)
     recorder.answered_at = time.time()
 
-    agent = Agent(instructions=INBOUND_PROMPT, tools=[EndCallTool(ignore_on_enter=True)])
+    agent = Agent(instructions=prompts.inbound_prompt(CALLER_LANGUAGES),
+                  tools=[EndCallTool(ignore_on_enter=True)])
     session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
-    await _greet(session, INBOUND_GREETING)
+    await _greet(session, prompts.INBOUND_GREETING)
 
 
 async def _outbound(
@@ -293,9 +199,15 @@ async def _outbound(
     if not trunk_id:
         raise RuntimeError("LIVEKIT_SIP_OUTBOUND_TRUNK_ID is not set (run scripts/setup_telephony.py)")
 
-    reason = meta.get("reason") or "a reminder about their upcoming appointment"
+    # what the call is about: one of the test campaigns' opening scripts, or a custom reason
+    name = str(meta.get("name") or "")
+    campaign = meta.get("campaign") if meta.get("campaign") in prompts.CAMPAIGNS else prompts.DEFAULT_CAMPAIGN
+    industry = str(meta.get("industry") or "")
+    reason = str(meta.get("reason") or "")
+    recorder.events["campaign"] = "custom" if reason else campaign
     agent = Agent(
-        instructions=outbound_prompt(meta.get("name", ""), reason),
+        instructions=prompts.outbound_prompt(name, CALLER_LANGUAGES, campaign=campaign,
+                                             industry=industry, reason=reason),
         tools=[EndCallTool(ignore_on_enter=True)],
     )
     session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
@@ -328,7 +240,7 @@ async def _outbound(
 
     recorder.answered_at = time.time()
     recorder.events["ring_time_s"] = round(recorder.answered_at - dial_started, 2)
-    await _greet(session, "They just answered. Greet them as instructed.")
+    await _greet(session, prompts.outbound_greeting(name, campaign, industry, reason))
 
 
 if __name__ == "__main__":

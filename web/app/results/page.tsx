@@ -20,7 +20,7 @@ function Transcript({ lines }: { lines: Line[] | null }) {
     <ol className="transcript" aria-label="Transcript">
       {lines.map((l, i) => (
         <li key={i}>
-          <b>{l.who === "agent" ? "Ava" : "Caller"}{l.interrupted ? " (cut off)" : ""}</b>
+          <b>{l.who === "agent" ? "Alex" : "Caller"}{l.interrupted ? " (cut off)" : ""}</b>
           <div dir="auto">{l.text}</div>
         </li>
       ))}

@@ -30,3 +30,7 @@ ol.transcript li:first-child { border-top: 0; }
 form.phone { display: grid; gap: .75rem; margin-top: .75rem; }
 form.phone label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 600; }
 form.phone input { padding: .6rem .7rem; font: inherit; font-weight: 400; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
+form.phone fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+form.phone legend { padding: 0; margin-bottom: .35rem; font-size: .9rem; font-weight: 600; }
+form.phone label.choice { display: flex; align-items: center; gap: .45rem; font-weight: 400; cursor: pointer; }
+form.phone label.choice input { width: 1.05rem; height: 1.05rem; margin: 0; padding: 0; accent-color: var(--accent); }

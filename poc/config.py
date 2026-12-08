@@ -29,7 +29,7 @@ if VOICE_PROVIDER == "elevenlabs" and not ELEVEN_VOICE_ID:
 # Shown on the results, where calls are grouped by it.
 VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" else f"OpenAI {REALTIME_VOICE}"
 
-# Languages callers are expected to speak, as ISO-639-1 codes (e.g. "en,ur"). Ava always
+# Languages callers are expected to speak, as ISO-639-1 codes (e.g. "en,ur"). The agent always
 # replies in the caller's language; this list makes transcription and Urdu/Hindi handling
 # more accurate. Empty = any language.
 CALLER_LANGUAGES = [x.strip().lower() for x in os.getenv("CALLER_LANGUAGES", "").split(",") if x.strip()]

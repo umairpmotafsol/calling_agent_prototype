@@ -8,12 +8,13 @@ type Status = "idle" | "connecting" | "waiting" | "live";
 type Line = { id: string; who: string; text: string };
 
 const AGENT_TIMEOUT_MS = 45_000; // a sleeping agent can take 10-20 s to wake up
+const AGENT = "Alex";
 
 type PhoneStatus = "idle" | "sending" | "starting" | "dialing" | "active" | "ended" | "failed";
 const PHONE_TEXT: Record<PhoneStatus, string> = {
   idle: "",
   sending: "Starting the call…",
-  starting: "Ava is getting ready to call…",
+  starting: "Alex is getting ready to call…",
   dialing: "Ringing your phone…",
   active: "On the call. It will appear on the results page when it ends.",
   ended: "Call ended. It's on the results page.",
@@ -36,11 +37,17 @@ async function openMicrophone(): Promise<LocalAudioTrack> {
   }
 }
 
-// put `line` after the k-th of Ava's lines and any of the caller's lines already there
-function insertAfterAva(lines: Line[], line: Line, k: number): Line[] {
+// the outbound test campaigns (poc/prompts.py CAMPAIGNS): who Alex is calling, and so which opening script
+const CAMPAIGNS = [
+  { id: "business", label: "A business owner", hint: "Alex asks how they handle after-hours and missed calls." },
+  { id: "agency", label: "A marketing agency", hint: "Alex pitches the white-label AI receptionist platform." },
+];
+
+// put `line` after the k-th of the agent's lines and any of the caller's lines already there
+function insertAfterAgent(lines: Line[], line: Line, k: number): Line[] {
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].who !== "Ava") continue;
+    if (lines[i].who !== AGENT) continue;
     if (seen === k) return [...lines.slice(0, i), line, ...lines.slice(i)];
     seen++;
   }
@@ -58,9 +65,9 @@ export default function Page() {
 
   useEffect(() => () => void room.current?.disconnect(), []);
 
-  // ---- Ava calls a phone number
+  // ---- Alex calls a phone number
   const [outboundEnabled, setOutboundEnabled] = useState(false);
-  const [phone, setPhone] = useState({ to: "", name: "" });
+  const [phone, setPhone] = useState({ to: "", name: "", campaign: "business", industry: "" });
   const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>("idle");
   const [phoneError, setPhoneError] = useState("");
   const phoneBusy = !["idle", "ended", "failed"].includes(phoneStatus);
@@ -112,7 +119,7 @@ export default function Page() {
         setPhoneStatus(connected ? "ended" : "failed");
         return;
       } else if (Date.now() - started > 60_000 && !seen) {
-        setPhoneError("Ava didn't start the call. Please try again in a minute.");
+        setPhoneError("Alex didn't start the call. Please try again in a minute.");
         setPhoneStatus("idle");
         return;
       }
@@ -165,7 +172,7 @@ export default function Page() {
         return;
       }
       const id = reader.info.attributes?.["lk.segment_id"] ?? reader.info.id;
-      const who = "Ava";
+      const who = AGENT;
       let text = "";
       try {
         for await (const chunk of reader) {
@@ -180,12 +187,12 @@ export default function Page() {
       }
     });
     // each caller sentence, transcribed by the agent once it is finished; k = how many of
-    // Ava's replies had started before it, which says where it goes
+    // Alex's replies had started before it, which says where it goes
     r.registerTextStreamHandler("caller.text", async (reader) => {
       try {
         const { id, k, text } = JSON.parse(await reader.readAll());
         const line = { id: `you-${id}`, who: "You", text: String(text) };
-        setLines((prev) => (prev.some((l) => l.id === line.id) ? prev : insertAfterAva(prev, line, Number(k))));
+        setLines((prev) => (prev.some((l) => l.id === line.id) ? prev : insertAfterAgent(prev, line, Number(k))));
       } catch {
         // a malformed or cut-off message; skip it
       }
@@ -222,10 +229,11 @@ export default function Page() {
 
   return (
     <main>
-      <h1>Talk to Ava, the AI receptionist</h1>
+      <h1>Talk to Alex, the Anzovia Ai voice assistant</h1>
       <p>
-        Ava answers calls for Bright Smile Dental, a made-up clinic. Ask about opening hours,
-        prices or insurance, or try to book a visit. She replies in your language, for example
+        Alex answers calls for Anzovia Ai, an AI receptionist and voice automation platform for
+        businesses and white-label agencies. Ask what it does, how the agency program works or
+        which CRMs it connects to, or book a demo. Alex replies in your language, for example
         English or Urdu, and switches when you do.
       </p>
 
@@ -245,7 +253,7 @@ export default function Page() {
 
       <p role="status">
         {status === "connecting" && "Connecting…"}
-        {status === "waiting" && "Waiting for Ava. The first call can take up to 20 seconds."}
+        {status === "waiting" && "Waiting for Alex. The first call can take up to 20 seconds."}
         {status === "live" && "On the call. Speak normally; you can interrupt."}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
@@ -256,7 +264,7 @@ export default function Page() {
 
       {status === "idle" && outboundEnabled && (
         <section aria-labelledby="phone-heading">
-          <h2 id="phone-heading">Or let Ava call your phone</h2>
+          <h2 id="phone-heading">Or let Alex call your phone</h2>
           <form className="phone" onSubmit={callPhone}>
             <label>
               Phone number, with country code
@@ -279,6 +287,32 @@ export default function Page() {
                 onChange={(e) => setPhone({ ...phone, name: e.target.value })}
               />
             </label>
+            <fieldset>
+              <legend>Who is Alex calling?</legend>
+              {CAMPAIGNS.map((c) => (
+                <label key={c.id} className="choice">
+                  <input
+                    type="radio"
+                    name="campaign"
+                    value={c.id}
+                    checked={phone.campaign === c.id}
+                    onChange={() => setPhone({ ...phone, campaign: c.id })}
+                  />
+                  {c.label}
+                </label>
+              ))}
+            </fieldset>
+            {phone.campaign === "business" && (
+              <label>
+                City or industry (optional)
+                <input
+                  maxLength={40}
+                  placeholder="Austin"
+                  value={phone.industry}
+                  onChange={(e) => setPhone({ ...phone, industry: e.target.value })}
+                />
+              </label>
+            )}
             <div>
               <button className="primary" type="submit" disabled={phoneBusy}>
                 {phoneBusy ? "Calling…" : "Call me"}
@@ -290,7 +324,7 @@ export default function Page() {
             {(phoneStatus === "ended" || phoneStatus === "failed") && <Link href="/results">View results</Link>}
           </p>
           {phoneError && <p className="error" role="alert">{phoneError}</p>}
-          <p className="hint">Ava calls about an upcoming appointment.</p>
+          <p className="hint">{CAMPAIGNS.find((c) => c.id === phone.campaign)?.hint}</p>
         </section>
       )}
 

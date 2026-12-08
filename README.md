@@ -13,7 +13,9 @@ with **measured turn latency** and **per-minute AI + telephony cost**.
 
 | File | What it does |
 |---|---|
-| [agent.py](agent.py) | The agent: prompt, phone and web call flow, call time limit |
+| [agent.py](agent.py) | The agent: phone and web call flow, call time limit |
+| [poc/prompts.py](poc/prompts.py) | Alex, the Anzovia Ai assistant: system prompt, pricing guardrail, greetings, outbound campaign scripts |
+| [knowledge/anzovia_ai.md](knowledge/anzovia_ai.md) | Knowledge base and approved FAQ answers, loaded into the prompt |
 | [web/](web/) | Web demo: page that talks to the agent from a browser |
 | [poc/telemetry.py](poc/telemetry.py) | Records latency per turn and usage per call |
 | [poc/pricing.py](poc/pricing.py), [pricing.yaml](pricing.yaml) | Turns usage into $ per call and $ per minute |
@@ -68,14 +70,21 @@ The results page has no login, so anyone with the link can read the transcripts.
 `TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or `elevenlabs`)
 switches the voice; results are grouped by both.
 
-**Background noise:** the caller's audio is off while Ava gives the greeting, so noise can't cut
+**The agent:** Alex, the voice assistant for Anzovia Ai, built from the client's
+*Initial POC Voice Agent Training & Knowledge Base*. Alex answers questions from businesses
+and agencies, qualifies them and offers a demo, and never quotes prices (the document's
+pricing rule). The facts Alex may use are in [knowledge/anzovia_ai.md](knowledge/anzovia_ai.md);
+edit that file to change them, then restart or redeploy the agent. Spoken text writes the name
+"Anzovia AI": the ElevenLabs voice sometimes reads "Ai" as the word "eye".
+
+**Background noise:** the caller's audio is off while Alex gives the greeting, so noise can't cut
 off the AI and recording notice (callers can't talk over it). With `TURN_SILENCE_MS` set,
 `SPEECH_THRESHOLD` (default 0.5) sets how loud sound must be to count as speech. In testing,
-fans, typing and bangs were ignored at 0.5; other people talking nearby still sets Ava off.
+fans, typing and bangs were ignored at 0.5; other people talking nearby still sets Alex off.
 
-**Languages:** Ava replies in the caller's language and switches when they do. Set
+**Languages:** Alex replies in the caller's language and switches when they do. Set
 `CALLER_LANGUAGES` (e.g. `en,ur`) to the languages callers usually speak. For Urdu, use
-`REALTIME_MODEL=gpt-realtime`: in testing, `gpt-realtime-2.1-mini` gave wrong prices and times
+`REALTIME_MODEL=gpt-realtime`: in testing, `gpt-realtime-2.1-mini` gave wrong numbers and times
 in about 1 in 3 Urdu answers, while the full model got them all right, at about 3x the cost.
 
 ### 3. Wire up telephony (once)
@@ -98,13 +107,17 @@ uv run agent.py dev                           # keep running in one terminal
 ```
 
 - **Inbound:** call `TWILIO_PHONE_NUMBER`.
-- **Outbound:**
+- **Outbound:** Alex opens with one of the document's two test campaign scripts:
+  `business` (script A, to a business owner, about missed and after-hours calls; `--industry`
+  fills in the city or industry) or `agency` (script B, the white-label pitch). `--reason`
+  replaces the script with a custom purpose.
   ```bash
-  uv run scripts/make_call.py --to +1XXXXXXXXXX --name John
-  uv run scripts/make_call.py --to +1XXXXXXXXXX --name Sarah --reason "following up on her teeth whitening enquiry"
+  uv run scripts/make_call.py --to +1XXXXXXXXXX --name John --industry Austin
+  uv run scripts/make_call.py --to +1XXXXXXXXXX --name Sarah --campaign agency
+  uv run scripts/make_call.py --to +1XXXXXXXXXX --name Sarah --reason "following up on her request for a demo"
   ```
-- **Outbound from the web page:** the home page shows "Or let Ava call your phone": number and
-  name. Anyone with the link can use it, so set `OUTBOUND_COUNTRY_CODES` (e.g. `+92,+1`) in the
+- **Outbound from the web page:** the home page shows "Or let Alex call your phone": number,
+  name, campaign and an optional city or industry. Anyone with the link can use it, so set `OUTBOUND_COUNTRY_CODES` (e.g. `+92,+1`) in the
   web app's environment to limit which countries it calls. The live agent needs `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` and
   `TWILIO_PHONE_NUMBER` in `.env.agent`. Calls show on the results page as outbound.
 
@@ -116,7 +129,7 @@ uv run scripts/report.py --twilio    # adds Twilio's actual billed $/min
 ```
 
 Suggested run for the feasibility report: at least 10 inbound and 5 outbound calls, using the
-same script each time (ask the hours, ask about insurance, ask to book, say goodbye).
+same script each time (ask what the platform does, ask about pricing, ask to book a demo, say goodbye).
 
 ## How it measures
 
@@ -134,8 +147,9 @@ estimates; check them against each provider's pricing and the client's plans.**
 
 ## Not in this POC
 
-Booking, CRM sync, human transfer, voicemail detection, a cascaded STT → LLM → TTS
-pipeline and the Meta channels are out of scope here. The agent says the front desk will
-confirm bookings, and nothing is saved apart from the call metrics.
+Booking, CRM sync, human transfer, texting the pricing link, voicemail detection, a cascaded
+STT → LLM → TTS pipeline and the Meta channels are out of scope here. Alex takes the
+caller's details and says the team will confirm a demo or send the pricing link, and nothing
+is saved apart from the call metrics and transcript.
 `REALTIME_MODEL` defaults to `gpt-realtime-2.1-mini` as named in the SOW; confirm the model
 ID is enabled on the OpenAI account.

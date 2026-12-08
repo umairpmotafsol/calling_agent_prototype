@@ -6,10 +6,10 @@ while the same model called directly, one sentence at a time, got every test sen
 right. So this keeps the caller's audio and, each time they finish a sentence (judged by
 the session's speech detector), transcribes it directly and:
   - sends it to the room on the `caller.text` topic as {"id", "k", "text"}, where k is how
-    many replies Ava had started before it, so the web page can put it in the right place;
+    many replies the agent had started before it, so the web page can put it in the right place;
   - keeps it for the saved transcript (lines(), at the end of the call).
 
-It only changes the transcripts; what Ava hears and says is unaffected.
+It only changes the transcripts; what the agent hears and says is unaffected.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ class CallerAudio:
         self._room: rtc.Room | None = None
         self._chunks: list[tuple[float, bytes]] = []  # (time the chunk ended, 16-bit mono PCM)
         self._speech: list[list[float | None]] = []  # [start, end] of each stretch of caller speech
-        self._agent_starts: list[float] = []  # when each of Ava's replies started
+        self._agent_starts: list[float] = []  # when each of the agent's replies started
         self._record_task: asyncio.Task[None] | None = None
         self._settle_task: asyncio.Task[None] | None = None
         self._sentences: dict[float, asyncio.Task[str | None]] = {}  # by sentence start

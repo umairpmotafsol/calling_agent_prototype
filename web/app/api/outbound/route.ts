@@ -8,6 +8,10 @@ export const dynamic = "force-dynamic";
 const AGENT_NAME = process.env.AGENT_NAME || "ci-voice-agent";
 const E164 = /^\+[1-9]\d{6,14}$/;
 const ROOM = /^out-[0-9a-f]{16}$/;
+// the agent's test campaigns (poc/prompts.py CAMPAIGNS): which opening script Alex uses
+const CAMPAIGNS = ["business", "agency"];
+// city or industry for the direct-business script, said aloud: plain words only
+const PLACE = /^[\p{L}\p{N} ,.&'-]*$/u;
 
 function config() {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, OUTBOUND_COUNTRY_CODES } = process.env;
@@ -49,7 +53,7 @@ export async function POST(req: Request) {
   const cfg = config();
   if (!cfg) return fail("The demo is not configured yet.", 500);
 
-  let body: { to?: unknown; name?: unknown };
+  let body: { to?: unknown; name?: unknown; campaign?: unknown; industry?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -57,17 +61,23 @@ export async function POST(req: Request) {
   }
   const to = String(body.to ?? "").replace(/[\s()-]/g, "");
   const name = String(body.name ?? "").trim().slice(0, 60);
+  const campaign = String(body.campaign ?? "business");
+  const industry = String(body.industry ?? "").trim().replace(/\s+/g, " ");
 
   if (!E164.test(to)) return fail("Enter the number with its country code, like +923001234567.", 400);
   if (cfg.countries.length && !cfg.countries.some((c) => to.startsWith(c))) {
     return fail(`This site can only call numbers starting with ${cfg.countries.join(" or ")}.`, 400);
+  }
+  if (!CAMPAIGNS.includes(campaign)) return fail("Choose who Alex is calling.", 400);
+  if (industry.length > 40 || !PLACE.test(industry)) {
+    return fail("Keep the city or industry to a few plain words, like Austin or home services.", 400);
   }
 
   // same metadata as scripts/make_call.py; the agent dials and records the call as outbound
   const room = `out-${randomBytes(8).toString("hex")}`;
   try {
     await new AgentDispatchClient(cfg.url, cfg.key, cfg.secret).createDispatch(room, AGENT_NAME, {
-      metadata: JSON.stringify({ phone_number: to, name, reason: "" }),
+      metadata: JSON.stringify({ phone_number: to, name, campaign, industry, reason: "" }),
     });
   } catch (err) {
     console.error("outbound dispatch failed:", (err as Error).message);
