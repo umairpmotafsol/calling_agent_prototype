@@ -1,8 +1,9 @@
 # Unit prices used to estimate per-call and per-minute cost. All values in USD.
 #
-# IMPORTANT: these are list-price ESTIMATES entered on 2026-11-27. Check them against each
-# provider's pricing page and Cloud Infotech's actual plans before any number goes into the
-# feasibility report. `scripts/report.py --twilio` replaces the Twilio estimate with
+# IMPORTANT: these are public list prices, checked against each provider's pricing page on
+# 2026-12-10 unless a line says otherwise. They don't include plan allowances or discounts
+# (e.g. LiveKit's free minutes, ElevenLabs subscription credits), so check them against
+# Cloud Infotech's actual plans before any number goes into the feasibility report. `scripts/report.py --twilio` replaces the Twilio estimate with
 # Twilio's own billed prices.
 
 # OpenAI Realtime, USD per 1M tokens. Matched by model name (longest prefix wins).
@@ -28,7 +29,7 @@ realtime:
     text_in: 0.60
     text_in_cached: 0.06
     text_out: 2.40
-  gpt-realtime:
+  gpt-realtime:            # OpenAI model page, checked 2026-12-10 (model marked deprecated)
     audio_in: 32.00
     audio_in_cached: 0.40
     audio_out: 64.00
@@ -38,28 +39,31 @@ realtime:
 
 # Caller transcription, USD per 1M tokens.
 transcription:
-  gpt-4o-mini-transcribe:  # VERIFY
+  gpt-4o-mini-transcribe:  # UNCONFIRMED: OpenAI's page lists $1.25 in / $5 out; unclear if 1.25 is the audio rate
     audio_in: 3.00
     text_out: 5.00
-  gpt-4o-transcribe:  # VERIFY
+  gpt-4o-transcribe:  # UNCONFIRMED: $10 out matches OpenAI's page; it lists $2.50 in, unclear if that's the audio rate
     audio_in: 6.00
     text_out: 10.00
 
 # Separate voice (VOICE_PROVIDER=elevenlabs), USD per 1,000 characters. On a subscription, what
 # you actually pay depends on the plan's included credits.
 tts:
-  eleven_flash_v2_5:       # VERIFY: ElevenLabs pages show 0.04 or 0.05
-    per_1k_chars: 0.05
-  eleven_turbo_v2_5:       # VERIFY
-    per_1k_chars: 0.05
+  eleven_flash_v2_5:       # elevenlabs.io/pricing/api "Flash / Turbo", same on every plan, checked 2026-12-10
+    per_1k_chars: 0.04
+  eleven_turbo_v2_5:       # same page and price as Flash
+    per_1k_chars: 0.04
 
 # Telephony and media, USD per minute of connected call time.
 telephony:
-  twilio_sip_inbound: 0.0034    # VERIFY: Elastic SIP Trunking origination, US local
-  twilio_sip_outbound: 0.0050   # VERIFY: Elastic SIP Trunking termination, US
-  livekit_sip: 0.0040           # VERIFY: LiveKit Cloud SIP minutes (0 when self-hosted)
-  livekit_agent_session: 0.0100 # VERIFY: LiveKit Cloud agent minutes (0 when self-hosted)
+  twilio_sip_inbound: 0.0034    # Twilio Elastic SIP Trunking origination, US local, checked 2026-12-10
+  twilio_sip_outbound: 0.0100   # Twilio termination to the 48 contiguous states (Zone 1), checked 2026-12-10
+  livekit_sip: 0.0040           # LiveKit Cloud third-party SIP minutes, checked 2026-12-10 (0 when self-hosted)
+  livekit_agent_session: 0.0100 # LiveKit Cloud agent session minutes, checked 2026-12-10 (0 when self-hosted)
+  # Krisp voice isolation (KRISP_LEVEL > 0), LiveKit Cloud price after the plan's included
+  # minutes (100/month on the free plan), checked 2026-12-10
+  livekit_voice_isolation: 0.0012
 
 # Fixed monthly cost, reported separately (not in per-minute figures).
 monthly:
-  twilio_local_number: 1.15
+  twilio_local_number: 1.15     # checked 2026-12-10

@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from .config import ROOT
+from .config import KRISP_LEVEL, ROOT
 
 PER_M = 1_000_000
 
@@ -83,6 +83,8 @@ def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: 
         telephony.append(_line("LiveKit SIP", minutes, "min", tel["livekit_sip"]))
     if direction != "console":  # console runs locally, without a LiveKit server
         telephony.append(_line("LiveKit agent session", minutes, "min", tel["livekit_agent_session"]))
+        if KRISP_LEVEL > 0:  # Krisp voice isolation filters the caller for the whole call
+            telephony.append(_line("Krisp voice isolation", minutes, "min", tel["livekit_voice_isolation"]))
 
     ai_usd = sum(x["usd"] for x in ai)
     tel_usd = sum(x["usd"] for x in telephony)

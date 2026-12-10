@@ -33,8 +33,9 @@ VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" els
 # replies in the caller's language; this list makes transcription and Urdu/Hindi handling
 # more accurate. Empty = any language.
 CALLER_LANGUAGES = [x.strip().lower() for x in os.getenv("CALLER_LANGUAGES", "").split(",") if x.strip()]
-# Transcribes the caller for the transcript and the call record (not what the model hears).
-# gpt-4o-transcribe: in testing, the mini model wrote Urdu in Hindi script.
+# Transcribes the caller, once per sentence, for the live web page and the saved transcript
+# (poc/caller_text.py); the model hears the audio itself. gpt-4o-transcribe: in testing, the
+# mini model wrote Urdu in Hindi script.
 TRANSCRIBE_MODEL = (os.getenv("TRANSCRIBE_MODEL") or "gpt-4o-transcribe").strip()
 
 # How OpenAI decides the caller has finished. 0 = semantic (judges the sentence);
@@ -45,6 +46,13 @@ TURN_SILENCE_MS = int(os.getenv("TURN_SILENCE_MS") or 0)
 SPEECH_THRESHOLD = float(os.getenv("SPEECH_THRESHOLD") or 0.5)
 if not 0 < SPEECH_THRESHOLD < 1:
     raise ValueError("SPEECH_THRESHOLD must be between 0 and 1")
+
+# Krisp voice isolation on the caller's audio: removes other people talking nearby and
+# background noise before OpenAI hears it. Billed per minute by LiveKit Cloud.
+# KRISP_LEVEL is how strongly it suppresses (0 to 100, Krisp's default is 75); 0 = off.
+KRISP_LEVEL = int(os.getenv("KRISP_LEVEL") or 75)
+if not 0 <= KRISP_LEVEL <= 100:
+    raise ValueError("KRISP_LEVEL must be between 0 and 100")
 
 # Hard limit on call length, enforced by the agent.
 MAX_CALL_SECONDS = int(os.getenv("MAX_CALL_SECONDS") or 300)

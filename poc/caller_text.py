@@ -1,10 +1,10 @@
 """Accurate caller lines, live on the web page and in the saved transcript.
 
-The Realtime session's own caller transcription is unreliable for callers who mix English
-and Urdu: in testing it wrote English like "two p.m." in Urdu script and dropped words,
-while the same model called directly, one sentence at a time, got every test sentence
-right. So this keeps the caller's audio and, each time they finish a sentence (judged by
-the session's speech detector), transcribes it directly and:
+This is the only transcription of the caller (the Realtime session's own is off). In testing
+the session's version wrote English like "two p.m." in Urdu script and dropped words for
+callers who mix English and Urdu, while the same model called directly, one sentence at a
+time, got every test sentence right. So this keeps the caller's audio and, each time they
+finish a sentence (judged by the session's speech detector), transcribes it directly and:
   - sends it to the room on the `caller.text` topic as {"id", "k", "text"}, where k is how
     many replies the agent had started before it, so the web page can put it in the right place;
   - keeps it for the saved transcript (lines(), at the end of the call).
@@ -26,11 +26,13 @@ from livekit import rtc
 from livekit.agents import AgentSession, AgentStateChangedEvent, UserStateChangedEvent
 from openai import AsyncOpenAI
 
+from poc.config import TRANSCRIBE_MODEL
+
 logger = logging.getLogger("poc.caller_text")
 
 TOPIC = "caller.text"
 RATE = 16000
-MODEL = "gpt-4o-transcribe"
+MODEL = TRANSCRIBE_MODEL
 BEFORE_S = 0.5  # the speech detector reports speech a little after it starts
 AFTER_S = 0.3
 MIN_SPEECH_S = 0.3

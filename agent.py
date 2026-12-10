@@ -23,10 +23,10 @@ from livekit import api, rtc
 from livekit.agents import NOT_GIVEN, Agent, AgentServer, AgentSession, JobContext, cli, inference, room_io
 from livekit.agents.beta.tools import EndCallTool
 from livekit.plugins import elevenlabs, openai
-from openai.types.realtime import AudioTranscription, RealtimeReasoning
+from openai.types.realtime import RealtimeReasoning
 from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
-from poc import prompts, store
+from poc import noise, prompts, store
 from poc.caller_text import CallerAudio
 from poc.config import (
     AGENT_NAME,
@@ -37,7 +37,6 @@ from poc.config import (
     REALTIME_MODEL,
     REALTIME_VOICE,
     SPEECH_THRESHOLD,
-    TRANSCRIBE_MODEL,
     TURN_SILENCE_MS,
     VOICE_LABEL,
     VOICE_PROVIDER,
@@ -58,17 +57,6 @@ def turn_detection() -> SemanticVad | ServerVad:
     return SemanticVad(type="semantic_vad", eagerness="high", create_response=True, interrupt_response=True)
 
 
-def transcription() -> AudioTranscription:
-    # No fixed language, so any language is transcribed. Newer models take a list of expected
-    # languages; older ones take a text hint. These live caller lines are replaced in the
-    # saved transcript by poc/caller_text.py, which is more accurate for mixed English/Urdu.
-    if not CALLER_LANGUAGES:
-        return AudioTranscription(model=TRANSCRIBE_MODEL)
-    if TRANSCRIBE_MODEL in ("gpt-transcribe", "gpt-live-transcribe"):
-        return AudioTranscription(model=TRANSCRIBE_MODEL, languages=CALLER_LANGUAGES)
-    return AudioTranscription(model=TRANSCRIBE_MODEL, prompt=prompts.transcription_hint(CALLER_LANGUAGES))
-
-
 def build_session(*, phone: bool) -> AgentSession:
     return AgentSession(
         # OpenAI decides when the caller has finished. This local detector only timestamps
@@ -82,8 +70,12 @@ def build_session(*, phone: bool) -> AgentSession:
             # it the rest of the session settings (transcription, turn detection, noise reduction)
             reasoning=RealtimeReasoning(effort="minimal") if REALTIME_MODEL.startswith("gpt-realtime-2")
             else NOT_GIVEN,
-            input_audio_transcription=transcription(),
-            input_audio_noise_reduction="near_field" if phone else "far_field",
+            # off: the caller is transcribed once, by poc/caller_text.py (live page and saved
+            # transcript). The model hears the audio itself, so it doesn't need this text.
+            input_audio_transcription=None,
+            # with Krisp on, OpenAI's own noise reduction is off so the audio isn't filtered twice
+            input_audio_noise_reduction=None if noise.ENABLED
+            else "near_field" if phone else "far_field",
             turn_detection=turn_detection(),
         ),
         tts=elevenlabs.TTS(voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL)
@@ -111,9 +103,11 @@ async def _greet(session: AgentSession, instructions: str) -> None:
 
 
 def room_options(identity: str | None) -> room_io.RoomOptions:
-    if identity:
-        return room_io.RoomOptions(participant_identity=identity, delete_room_on_close=True)
-    return room_io.RoomOptions(delete_room_on_close=True)
+    return room_io.RoomOptions(
+        participant_identity=identity or NOT_GIVEN,
+        audio_input=noise.audio_input(),
+        delete_room_on_close=True,
+    )
 
 
 @server.rtc_session(agent_name=AGENT_NAME)

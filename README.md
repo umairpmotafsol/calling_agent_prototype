@@ -80,7 +80,15 @@ edit that file to change them, then restart or redeploy the agent. Spoken text w
 **Background noise:** the caller's audio is off while Alex gives the greeting, so noise can't cut
 off the AI and recording notice (callers can't talk over it). With `TURN_SILENCE_MS` set,
 `SPEECH_THRESHOLD` (default 0.5) sets how loud sound must be to count as speech. In testing,
-fans, typing and bangs were ignored at 0.5; other people talking nearby still sets Alex off.
+fans, typing and bangs were ignored at 0.5.
+
+**Other voices:** Krisp voice isolation ([poc/noise.py](poc/noise.py), `livekit-plugins-krisp`)
+filters what Alex hears, with Krisp's telephony model for phone callers and the standard model
+for web callers. OpenAI's own noise reduction is off while it runs. `KRISP_LEVEL` (0-100,
+default 75, 0 = off) sets how strongly it suppresses. It follows whoever speaks first, so a
+voice nearby is removed once the caller has spoken; in testing, 100 removed it almost entirely,
+75 only partly. Billed per minute by LiveKit Cloud. Transcripts aren't filtered: a second Krisp
+filter on the same caller crashed the call at hang-up, before it was saved.
 
 **Languages:** Alex replies in the caller's language and switches when they do. Set
 `CALLER_LANGUAGES` (e.g. `en,ur`) to the languages callers usually speak. For Urdu, use
@@ -120,6 +128,11 @@ uv run agent.py dev                           # keep running in one terminal
   name, campaign and an optional city or industry. Anyone with the link can use it, so set `OUTBOUND_COUNTRY_CODES` (e.g. `+92,+1`) in the
   web app's environment to limit which countries it calls. The live agent needs `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` and
   `TWILIO_PHONE_NUMBER` in `.env.agent`. Calls show on the results page as outbound.
+- **WhatsApp from the web page:** set `META_API_TOKEN` (a system-user token with
+  `whatsapp_business_messaging`) and `WHATSAPP_PHONE_NUMBER_ID` in the web app's environment.
+  The home page then shows "Or get a WhatsApp message from Alex", which sends the `hello_world`
+  template, or `WHATSAPP_TEMPLATE` with the name as `{{1}}`. `OUTBOUND_COUNTRY_CODES` limits it
+  too. On Meta's test number, each recipient must first be added under WhatsApp → API Setup.
 
 ### 5. Benchmark report
 

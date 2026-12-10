@@ -25,7 +25,7 @@ from livekit.agents import (
     AgentStateChangedEvent,
     ConversationItemAddedEvent,
     SessionUsageUpdatedEvent,
-    UserInputTranscribedEvent,
+    SpeechCreatedEvent,
     UserStateChangedEvent,
 )
 from livekit.agents.llm import ChatMessage
@@ -97,7 +97,7 @@ class CallRecorder:
     def attach(self, session: AgentSession) -> None:
         session.on("user_state_changed", self._on_user_state)
         session.on("agent_state_changed", self._on_agent_state)
-        session.on("user_input_transcribed", self._on_transcribed)
+        session.on("speech_created", self._on_speech_created)
         session.on("conversation_item_added", self._on_item)
         session.on("session_usage_updated", self._on_usage)
 
@@ -112,9 +112,10 @@ class CallRecorder:
                 self._end_of_turn = self._turn_decided_at - self._user_stopped_at
             self._user_stopped_at = self._turn_decided_at = None
 
-    def _on_transcribed(self, ev: UserInputTranscribedEvent) -> None:
-        # an empty interim transcript marks OpenAI deciding that the caller has finished
-        if not ev.transcript and not ev.is_final:
+    def _on_speech_created(self, ev: SpeechCreatedEvent) -> None:
+        # OpenAI starts a reply the moment it decides the caller has finished (replies the
+        # agent asks for itself, like the greeting, are user_initiated)
+        if not ev.user_initiated:
             self._turn_decided_at = ev.created_at
 
     def _on_item(self, ev: ConversationItemAddedEvent) -> None:
