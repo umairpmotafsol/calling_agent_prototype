@@ -126,6 +126,38 @@ export default function Page() {
     }
   }
 
+  // ---- Alex sends a WhatsApp message
+  const [waEnabled, setWaEnabled] = useState(false);
+  const [wa, setWa] = useState({ to: "", name: "" });
+  const [waState, setWaState] = useState<"idle" | "sending" | "sent">("idle");
+  const [waError, setWaError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/whatsapp")
+      .then((r) => r.json())
+      .then((d) => setWaEnabled(Boolean(d.enabled)))
+      .catch(() => setWaEnabled(false));
+  }, []);
+
+  async function sendWhatsApp(e: React.FormEvent) {
+    e.preventDefault();
+    setWaError("");
+    setWaState("sending");
+    try {
+      const res = await fetch("/api/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(wa),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not send the message.");
+      setWaState("sent");
+    } catch (err) {
+      setWaError((err as Error).message);
+      setWaState("idle");
+    }
+  }
+
   useEffect(() => {
     const onScroll = () => {
       const page = document.documentElement;
@@ -325,6 +357,46 @@ export default function Page() {
           </p>
           {phoneError && <p className="error" role="alert">{phoneError}</p>}
           <p className="hint">{CAMPAIGNS.find((c) => c.id === phone.campaign)?.hint}</p>
+        </section>
+      )}
+
+      {status === "idle" && waEnabled && (
+        <section aria-labelledby="wa-heading">
+          <h2 id="wa-heading">Or get a WhatsApp message from {AGENT}</h2>
+          <form className="phone" onSubmit={sendWhatsApp}>
+            <label>
+              WhatsApp number, with country code
+              <input
+                type="tel"
+                required
+                autoComplete="tel"
+                placeholder="+923001234567"
+                value={wa.to}
+                onChange={(e) => {
+                  setWa({ ...wa, to: e.target.value });
+                  setWaState("idle");
+                }}
+              />
+            </label>
+            <label>
+              Name
+              <input
+                autoComplete="name"
+                maxLength={60}
+                placeholder="Ahmed"
+                value={wa.name}
+                onChange={(e) => setWa({ ...wa, name: e.target.value })}
+              />
+            </label>
+            <div>
+              <button className="primary" type="submit" disabled={waState === "sending"}>
+                {waState === "sending" ? "Sending…" : "Send message"}
+              </button>
+            </div>
+          </form>
+          <p role="status">{waState === "sent" && "Sent. Check WhatsApp on that phone."}</p>
+          {waError && <p className="error" role="alert">{waError}</p>}
+          <p className="hint">WhatsApp only lets a business start a chat with an approved message template.</p>
         </section>
       )}
 

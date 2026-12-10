@@ -59,7 +59,9 @@ export async function POST(req: Request) {
   } catch {
     return fail("Bad request.", 400);
   }
-  const to = String(body.to ?? "").replace(/[\s()-]/g, "");
+  // keep only the + and digits: a pasted number often carries invisible direction marks or
+  // special spaces; NFKC turns full-width digits and ＋ into plain ones
+  const to = String(body.to ?? "").normalize("NFKC").replace(/[^\d+]/g, "");
   const name = String(body.name ?? "").trim().slice(0, 60);
   const campaign = String(body.campaign ?? "business");
   const industry = String(body.industry ?? "").trim().replace(/\s+/g, " ");
