@@ -1,3 +1,5 @@
+import { latestReport } from "../../../lib/whatsapp-status";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -42,9 +44,22 @@ function explain(code: number | undefined, fallback: string): string {
   }
 }
 
-// GET -> { enabled }   whether the page should offer WhatsApp messages
-export async function GET() {
-  return Response.json({ enabled: Boolean(config()) });
+// GET -> { enabled, reports }   whether the page should offer WhatsApp messages, and whether
+//   delivery reports will come (the webhook is set up)
+// GET ?id=<message id> -> { report }   the latest delivery report Meta sent for that message
+export async function GET(req: Request) {
+  const id = new URL(req.url).searchParams.get("id");
+  if (!id) {
+    const reports = Boolean(process.env.META_APP_SECRET && process.env.WHATSAPP_VERIFY_TOKEN);
+    return Response.json({ enabled: Boolean(config()), reports });
+  }
+  if (!/^wamid\.[A-Za-z0-9+/=_-]{10,200}$/.test(id)) return fail("Bad message id.", 400);
+  try {
+    return Response.json({ report: await latestReport(id) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    console.error("whatsapp report lookup failed:", (err as Error).message);
+    return fail("Could not read the delivery report.", 502);
+  }
 }
 
 // POST { to, name } -> { id }   sends the template message; WhatsApp only allows a template to

@@ -133,6 +133,11 @@ uv run agent.py dev                           # keep running in one terminal
   The home page then shows "Or get a WhatsApp message from Alex", which sends the `hello_world`
   template, or `WHATSAPP_TEMPLATE` with the name as `{{1}}`. `OUTBOUND_COUNTRY_CODES` limits it
   too. On Meta's test number, each recipient must first be added under WhatsApp → API Setup.
+  **Delivery reports:** with `META_APP_SECRET` (Meta app → App settings → Basic) and a
+  `WHATSAPP_VERIFY_TOKEN` of your choice set, enter `https://<site>/api/whatsapp/webhook` and
+  that token in the Meta app under WhatsApp → Configuration, and subscribe to `messages`. The
+  form then shows delivered / read, or Meta's reason when a message fails. Reports are kept in
+  the `whatsapp_status` table, without phone numbers.
 
 ### 5. Benchmark report
 

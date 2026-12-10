@@ -21,6 +21,20 @@ const PHONE_TEXT: Record<PhoneStatus, string> = {
   failed: "The call didn't connect (no answer, busy or blocked). It's on the results page as not connected.",
 };
 
+type WaReport = {
+  status: "sent" | "delivered" | "read" | "failed";
+  error?: { code?: number; title?: string; detail?: string };
+};
+type WaState = "idle" | "sending" | "sent" | "delivered" | "read" | "noreport";
+const WA_TEXT: Record<WaState, string> = {
+  idle: "",
+  sending: "",
+  sent: "Sent. Waiting for WhatsApp to deliver it…",
+  delivered: "Delivered to the phone.",
+  read: "Delivered and read.",
+  noreport: "Sent. Check WhatsApp on that phone.",
+};
+
 const MIC_ERRORS: Record<string, string> = {
   NotAllowedError: "Microphone access is blocked. Allow it from the icon next to the web address, then try again.",
   NotFoundError: "No microphone found. Plug in a headset or microphone and try again.",
@@ -128,19 +142,25 @@ export default function Page() {
 
   // ---- Alex sends a WhatsApp message
   const [waEnabled, setWaEnabled] = useState(false);
+  const [waReports, setWaReports] = useState(false); // delivery reports are set up
   const [wa, setWa] = useState({ to: "", name: "" });
-  const [waState, setWaState] = useState<"idle" | "sending" | "sent">("idle");
+  const [waState, setWaState] = useState<WaState>("idle");
   const [waError, setWaError] = useState("");
+  const waSend = useRef(0); // the latest send; an older one stops following its report
 
   useEffect(() => {
     fetch("/api/whatsapp")
       .then((r) => r.json())
-      .then((d) => setWaEnabled(Boolean(d.enabled)))
+      .then((d) => {
+        setWaEnabled(Boolean(d.enabled));
+        setWaReports(Boolean(d.reports));
+      })
       .catch(() => setWaEnabled(false));
   }, []);
 
   async function sendWhatsApp(e: React.FormEvent) {
     e.preventDefault();
+    const send = ++waSend.current;
     setWaError("");
     setWaState("sending");
     try {
@@ -151,11 +171,42 @@ export default function Page() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not send the message.");
-      setWaState("sent");
+      if (waReports && data.id) {
+        setWaState("sent");
+        void followReport(data.id, send);
+      } else {
+        setWaState("noreport");
+      }
     } catch (err) {
       setWaError((err as Error).message);
       setWaState("idle");
     }
+  }
+
+  // Meta reports delivery to the webhook a few seconds after accepting the message
+  async function followReport(id: string, send: number) {
+    const started = Date.now();
+    while (Date.now() - started < 90_000) {
+      await new Promise((r) => setTimeout(r, 2500));
+      if (waSend.current !== send) return;
+      let report: WaReport | null = null;
+      try {
+        report = (await (await fetch(`/api/whatsapp?id=${encodeURIComponent(id)}`)).json()).report;
+      } catch {
+        continue; // a missed check is not the end of it
+      }
+      if (waSend.current !== send || !report) continue;
+      if (report.status === "failed") {
+        const e = report.error ?? {};
+        const why = [e.title, e.detail].filter(Boolean).join(": ") || "no reason given";
+        setWaError(`WhatsApp couldn't deliver it (${why}${e.code ? `, code ${e.code}` : ""}).`);
+        setWaState("idle");
+        return;
+      }
+      setWaState(report.status);
+      if (report.status === "read") return;
+    }
+    if (waSend.current === send) setWaState((s) => (s === "sent" ? "noreport" : s));
   }
 
   useEffect(() => {
@@ -374,6 +425,7 @@ export default function Page() {
                 value={wa.to}
                 onChange={(e) => {
                   setWa({ ...wa, to: e.target.value });
+                  waSend.current++; // stop following the last message's report
                   setWaState("idle");
                 }}
               />
@@ -394,7 +446,7 @@ export default function Page() {
               </button>
             </div>
           </form>
-          <p role="status">{waState === "sent" && "Sent. Check WhatsApp on that phone."}</p>
+          <p role="status">{WA_TEXT[waState]}</p>
           {waError && <p className="error" role="alert">{waError}</p>}
           <p className="hint">WhatsApp only lets a business start a chat with an approved message template.</p>
         </section>
