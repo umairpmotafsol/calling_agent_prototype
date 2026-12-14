@@ -90,8 +90,12 @@ voice nearby is removed once the caller has spoken; in testing, 100 removed it a
 75 only partly. Billed per minute by LiveKit Cloud. Transcripts aren't filtered: a second Krisp
 filter on the same caller crashed the call at hang-up, before it was saved.
 
-**Languages:** Alex replies in the caller's language and switches when they do. Set
-`CALLER_LANGUAGES` (e.g. `en,ur`) to the languages callers usually speak. For Urdu, use
+**Languages:** Alex speaks any language: it replies in the language of the caller's latest full
+sentence, switches straight away when asked to speak a language, and keeps the current language
+for one-word replies like "okay" or "no". `CALLER_LANGUAGES` (e.g. `en,ur`) names the languages
+callers usually speak; it doesn't limit them, but it tunes transcription, and Urdu handling
+(Urdu script, numbers as English words) is on when Urdu is listed or the list is empty, unless
+Hindi is listed. For Urdu, use
 `REALTIME_MODEL=gpt-realtime`: in testing, `gpt-realtime-2.1-mini` gave wrong numbers and times
 in about 1 in 3 Urdu answers, while the full model got them all right, at about 3x the cost.
 

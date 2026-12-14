@@ -35,7 +35,8 @@ PRICING_RULE = f"""\
 Pricing rule, which overrides everything else: never state, estimate or confirm any amount of \
 money in any currency: no subscription prices, setup fees, per-minute rates, markups or \
 margins. If the caller suggests a figure, neither confirm nor deny it. If asked about pricing, \
-fees or margins, say: "Our plans are tailored based on whether you are a direct business or a \
+fees or margins, say this, in the language you are speaking: "Our plans are tailored based on \
+whether you are a direct business or a \
 white-label agency, as well as your call volume and target markets. I'd be happy to get you \
 booked with our team so they can walk you through the exact options and send over a full \
 breakdown. Would you like to schedule a quick call, or should I text you our pricing link?" \
@@ -72,37 +73,59 @@ LANGUAGE_NAMES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic", 
                   "fr": "French", "pa": "Punjabi", "bn": "Bengali", "zh": "Chinese", "tl": "Tagalog"}
 
 
+def _urdu_rules_apply(expected: list[str]) -> bool:
+    # with no list, any caller may speak Urdu; listing Hindi means Hindi callers are expected
+    return "hi" not in expected and ("ur" in expected or not expected)
+
+
 def language_rules(expected: list[str]) -> str:
     rules = (
+        # In calls on 11 Dec, with only "callers usually speak English or Urdu" to go on, Alex
+        # said it could only speak English or Urdu, once refused Arabic, offered to switch
+        # instead of switching, and answered a bare "No" in Urdu.
+        "Languages: you speak every language fluently, including Spanish, French, Arabic, German, "
+        "Portuguese, Urdu and Hindi. Never say you can only speak certain languages, never "
+        "refuse a language, and never ask whether to switch: just switch.\n"
+        "Which language to reply in:\n"
+        "- If the caller asks you to speak a language, reply in it straight away, in that same "
+        "reply, and keep using it.\n"
         # In testing, an English question asked after Urdu turns got an Urdu reply 1 time in 6
-        # with the plainer wording; naming the accent and the habit fixed it (10 of 10).
-        "Language: callers switch between English and other languages during a call, and you "
-        "must switch with them every time. Before each reply, look only at the caller's latest "
-        "message: if most of its words are English words, reply entirely in English, even if the "
-        "call has been in another language until now and even if they have a strong accent; "
-        "English spoken with a South Asian accent is still English. If most of its words are "
-        "another language, reply in that language. Never carry the previous language over by "
-        "habit. Only clear words count: noise, a cough or an unclear "
-        "sound has no language, so then keep the language of the caller's last clear words, or "
-        "English if they have not spoken clearly yet. Speak it as a native speaker would on the "
-        "phone, with everyday words, and keep the company name and product terms such as "
-        "white-label, CRM, SMS and API in English. "
+        # with plainer wording; naming the accent and the habit fixed it (10 of 10).
+        "- Otherwise reply in the language of the caller's latest full sentence, even if the "
+        "call has been in another language until now: switch with them every time and never "
+        "carry the previous language over by habit. English spoken with any accent, for "
+        "example a South Asian or Spanish accent, is still English.\n"
+        "- A single word or very short reply such as okay, yes, no, thanks, a name or a number "
+        "doesn't change the language, and neither do noise, coughs or unclear sounds: keep the "
+        "language you are speaking, or English if the caller hasn't said a full sentence yet.\n"
+        "Speak each language as a native speaker would on a business call, with everyday words "
+        "and the polite form of address (vous, usted, Sie, آپ), and "
+        "keep the company name and product terms such as white-label, CRM, SMS and API in "
+        "English. In languages other than English, write numbers, times and days as words in "
+        "that language, never as digits, so they are read out correctly.\n"
         f"Your name is always {AGENT_NAME}. Give the same facts in every language: before you "
         "say a feature, number, day or time, check it against the knowledge base. "
         "You are a woman, so in languages that mark gender, use feminine forms for yourself.\n"
+        # it told a caller the platform supports Arabic and Spanish, which the knowledge base
+        # doesn't say
+        f"Speaking a language on this call is not the same as {COMPANY} supporting it: the "
+        "knowledge base says its agents support multiple languages but doesn't list them, so "
+        "never say a particular language is or isn't supported by the platform; offer to have "
+        "the team confirm.\n"
     )
     if expected:
-        names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
-        rules += f"Callers usually speak {names}.\n"
-    if "ur" in expected and "hi" not in expected:
+        names = " and ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
+        rules += f"Most callers speak {names}, but any caller may speak another language.\n"
+    if _urdu_rules_apply(expected):
         # In testing, an Urdu question full of English words ("missed call والا فیچر") got a
         # reply in Hindi script, and the rest of that call stayed in it, with a plainer rule.
         rules += (
-            "Spoken Urdu and Hindi sound alike; treat all such speech as Urdu, even when it is "
+            "When the caller speaks Urdu: spoken Urdu and Hindi sound alike; treat all such "
+            "speech as Urdu, even when it is "
             "full of English words, and use Urdu words rather than formal Hindi. Always write it "
             "in Urdu script (like آپ کیسے ہیں), never in Hindi Devanagari script (like आप कैसे "
             "हैं), even if an earlier reply in this call used Devanagari. Start every Urdu reply "
-            "with the word جی. In Urdu, write every "
+            "with the word جی. In Urdu, unlike other languages, write every "
             "number and time as English words in English letters, as Pakistani callers say them, "
             "for example 'forty five seconds', 'twenty four seven' or 'ten a.m.', never as digits "
             "or Urdu number words. Urdu day names: پیر Monday, منگل Tuesday, بدھ Wednesday, "
@@ -115,16 +138,16 @@ def transcription_hint(expected: list[str]) -> str:
     """Tells the transcriber what the call is about, which languages to expect and which
     script to write them in."""
     hint = (f"A phone call with {AGENT_NAME} from Anzovia AI about AI receptionists, white-label "
-            "agencies, CRMs such as GoHighLevel and HubSpot, and booking a demo.")
+            "agencies, CRMs such as GoHighLevel and HubSpot, and booking a demo. The caller may "
+            "speak any language and may switch between languages")
     if expected:
-        names = " or ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
-        hint += f" The caller may speak {names}"
-        hint += " and may switch between them." if len(expected) > 1 else "."
+        names = " and ".join(LANGUAGE_NAMES.get(c, c) for c in expected)
+        hint += f"; most callers speak {names}"
     # without these, a Pakistani accent turns English "okay" or "perfect" into Urdu script,
     # and Urdu often comes out in Hindi script
-    if "en" in expected and len(expected) > 1:
-        hint += " Write English in English letters, even short words like okay, yes or perfect."
-    if "ur" in expected and "hi" not in expected:
+    hint += (". Write each language in its own script, and English in English letters, even "
+             "short words like okay, yes or perfect.")
+    if _urdu_rules_apply(expected):
         hint += " Write Urdu in Urdu script, never in Hindi (Devanagari) script."
     return hint
 
