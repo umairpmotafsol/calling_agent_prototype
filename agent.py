@@ -1,7 +1,7 @@
 """Cloud Infotech voice POC: one LiveKit Agents worker for inbound and outbound calls
 and for browser calls from the web demo, running on OpenAI Realtime. Replies are spoken by
-OpenAI or ElevenLabs (VOICE_PROVIDER). The agent is Alex, the voice assistant for Anzovia Ai;
-what Alex knows and says is in poc/prompts.py and knowledge/anzovia_ai.md.
+OpenAI, ElevenLabs or Cartesia (VOICE_PROVIDER). The agent is Alex, the voice assistant for
+Anzovia Ai; what Alex knows and says is in poc/prompts.py and knowledge/anzovia_ai.md.
 
   uv run agent.py console   # talk to it from your mic, no phone needed
   uv run agent.py dev       # take phone and web-demo calls through LiveKit
@@ -22,7 +22,7 @@ from typing import Any
 from livekit import api, rtc
 from livekit.agents import NOT_GIVEN, Agent, AgentServer, AgentSession, JobContext, cli, inference, room_io
 from livekit.agents.beta.tools import EndCallTool
-from livekit.plugins import elevenlabs, openai
+from livekit.plugins import cartesia, elevenlabs, openai
 from openai.types.realtime import RealtimeReasoning
 from openai.types.realtime.realtime_audio_input_turn_detection import SemanticVad, ServerVad
 
@@ -31,6 +31,9 @@ from poc.caller_text import CallerAudio
 from poc.config import (
     AGENT_NAME,
     CALLER_LANGUAGES,
+    CARTESIA_MODEL,
+    CARTESIA_OWN_ACCOUNT,
+    CARTESIA_VOICE,
     ELEVEN_MODEL,
     ELEVEN_VOICE_ID,
     MAX_CALL_SECONDS,
@@ -65,7 +68,7 @@ def build_session(*, phone: bool) -> AgentSession:
         llm=openai.realtime.RealtimeModel(
             model=REALTIME_MODEL,
             voice=REALTIME_VOICE,
-            modalities=["text"] if VOICE_PROVIDER == "elevenlabs" else ["audio"],
+            modalities=["audio"] if VOICE_PROVIDER == "openai" else ["text"],
             # only the gpt-realtime-2 family reasons; gpt-realtime rejects the option, and with
             # it the rest of the session settings (transcription, turn detection, noise reduction)
             reasoning=RealtimeReasoning(effort="minimal") if REALTIME_MODEL.startswith("gpt-realtime-2")
@@ -78,9 +81,21 @@ def build_session(*, phone: bool) -> AgentSession:
             else "near_field" if phone else "far_field",
             turn_detection=turn_detection(),
         ),
-        tts=elevenlabs.TTS(voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL)
-        if VOICE_PROVIDER == "elevenlabs" else NOT_GIVEN,
+        tts=voice_tts(),
     )
+
+
+def voice_tts() -> Any:
+    """The service that speaks Alex's replies, chosen by VOICE_PROVIDER in the env."""
+    if VOICE_PROVIDER == "elevenlabs":
+        return elevenlabs.TTS(voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL)
+    if VOICE_PROVIDER == "cartesia":
+        # No language is set: Alex switches language mid-call, and Cartesia reads each
+        # sentence in the language it is written in.
+        if CARTESIA_OWN_ACCOUNT:  # own Cartesia account (CARTESIA_API_KEY)
+            return cartesia.TTS(model=CARTESIA_MODEL, voice=CARTESIA_VOICE, language=None)
+        return inference.TTS(CARTESIA_MODEL, voice=CARTESIA_VOICE)  # through LiveKit Inference
+    return NOT_GIVEN  # openai: the realtime model speaks
 
 
 async def _enforce_time_limit(ctx: JobContext) -> None:

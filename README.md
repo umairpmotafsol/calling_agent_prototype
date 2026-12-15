@@ -67,8 +67,11 @@ On Vercel, set the **Root Directory** to `web` and add `LIVEKIT_URL`, `LIVEKIT_A
 latency, cost and transcript are saved and shown at `/results` (click a recent call to see its
 transcript; calls from before transcripts were saved have none). Phone numbers are not stored.
 The results page has no login, so anyone with the link can read the transcripts.
-`TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai` or `elevenlabs`)
-switches the voice; results are grouped by both.
+`TURN_SILENCE_MS` switches turn detection and `VOICE_PROVIDER` (`openai`, `elevenlabs` or
+`cartesia`) switches the voice; results are grouped by both. Changing voice is only that one
+setting (`lk agent update-secrets --secrets VOICE_PROVIDER=cartesia`, or back to `elevenlabs`).
+Cartesia goes through LiveKit Inference on the LiveKit keys, which on the free Build plan is
+capped at $2.50 of Inference a month; set `CARTESIA_API_KEY` to use your own Cartesia account.
 
 **The agent:** Alex, the voice assistant for Anzovia Ai, built from the client's
 *Initial POC Voice Agent Training & Knowledge Base*. Alex answers questions from businesses

@@ -66,7 +66,7 @@ def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: 
             if p is None:
                 unpriced.append(u.get("model", "?"))
             else:
-                ai.append(_line("ElevenLabs voice", u.get("characters_count", 0), "chars", p["per_1k_chars"], 1000))
+                ai.append(_line(p.get("label", "Voice"), u.get("characters_count", 0), "chars", p["per_1k_chars"], 1000))
             continue
         if u.get("type") != "llm_usage":
             continue  # turn-detection / interruption usage is not separately billed

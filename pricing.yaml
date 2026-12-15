@@ -46,13 +46,22 @@ transcription:
     audio_in: 6.00
     text_out: 10.00
 
-# Separate voice (VOICE_PROVIDER=elevenlabs), USD per 1,000 characters. On a subscription, what
-# you actually pay depends on the plan's included credits.
+# Separate voice (VOICE_PROVIDER=elevenlabs or cartesia), USD per 1,000 characters, matched on
+# the start of the model name. On a subscription, what you actually pay depends on the plan's
+# included credits.
 tts:
   eleven_flash_v2_5:       # elevenlabs.io/pricing/api "Flash / Turbo", same on every plan, checked 2026-12-10
     per_1k_chars: 0.04
+    label: ElevenLabs voice
   eleven_turbo_v2_5:       # same page and price as Flash
     per_1k_chars: 0.04
+    label: ElevenLabs voice
+  cartesia/sonic:          # through LiveKit Inference: livekit.com/pricing/inference, Build/Ship, checked 2026-12-15
+    per_1k_chars: 0.05
+    label: Cartesia voice
+  sonic:                   # own Cartesia account (CARTESIA_API_KEY): 1 credit per character,
+    per_1k_chars: 0.039    # Startup plan $49 for 1.25M credits; cartesia.ai/pricing, checked 2026-12-16
+    label: Cartesia voice
 
 # Telephony and media, USD per minute of connected call time.
 telephony:

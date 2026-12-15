@@ -17,17 +17,26 @@ AGENT_NAME = (os.getenv("AGENT_NAME") or "ci-voice-agent").strip()
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1-mini").strip()
 REALTIME_VOICE = os.getenv("REALTIME_VOICE", "marin").strip()
 
-# Who speaks the reply: "openai" (the realtime model itself) or "elevenlabs" (the realtime
-# model writes the reply as text and ElevenLabs speaks it).
+# Who speaks the reply: "openai" (the realtime model itself), or "elevenlabs" / "cartesia"
+# (the realtime model writes the reply as text and that service speaks it). Switching is
+# only this setting; each service keeps its own settings below.
 VOICE_PROVIDER = (os.getenv("VOICE_PROVIDER") or "openai").strip().lower()
-if VOICE_PROVIDER not in ("openai", "elevenlabs"):
-    raise ValueError(f"VOICE_PROVIDER must be openai or elevenlabs, not {VOICE_PROVIDER!r}")
+if VOICE_PROVIDER not in ("openai", "elevenlabs", "cartesia"):
+    raise ValueError(f"VOICE_PROVIDER must be openai, elevenlabs or cartesia, not {VOICE_PROVIDER!r}")
 ELEVEN_MODEL = (os.getenv("ELEVEN_MODEL") or "eleven_flash_v2_5").strip()
 ELEVEN_VOICE_ID = os.getenv("ELEVEN_VOICE_ID", "").strip()
 if VOICE_PROVIDER == "elevenlabs" and not ELEVEN_VOICE_ID:
     raise ValueError("ELEVEN_VOICE_ID is needed when VOICE_PROVIDER=elevenlabs")
+# Cartesia runs through LiveKit Inference (LiveKit keys, billed by LiveKit) unless
+# CARTESIA_API_KEY is set, in which case it uses your own Cartesia account and its voices.
+CARTESIA_OWN_ACCOUNT = bool(os.getenv("CARTESIA_API_KEY", "").strip())
+CARTESIA_MODEL = (os.getenv("CARTESIA_MODEL") or ("sonic-3" if CARTESIA_OWN_ACCOUNT else "cartesia/sonic-3.6")).strip()
+CARTESIA_VOICE = (os.getenv("CARTESIA_VOICE") or "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc").strip()  # Jacqueline
 # Shown on the results, where calls are grouped by it.
-VOICE_LABEL = f"ElevenLabs {ELEVEN_MODEL}" if VOICE_PROVIDER == "elevenlabs" else f"OpenAI {REALTIME_VOICE}"
+VOICE_LABEL = {
+    "elevenlabs": f"ElevenLabs {ELEVEN_MODEL}",
+    "cartesia": f"Cartesia {CARTESIA_MODEL.removeprefix('cartesia/')}",
+}.get(VOICE_PROVIDER, f"OpenAI {REALTIME_VOICE}")
 
 # Languages callers are expected to speak, as ISO-639-1 codes (e.g. "en,ur"). The agent always
 # replies in the caller's language; this list makes transcription and Urdu/Hindi handling

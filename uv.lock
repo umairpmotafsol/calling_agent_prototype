@@ -281,6 +281,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "livekit-agents", extra = ["elevenlabs", "openai"] },
     { name = "livekit-api" },
+    { name = "livekit-plugins-cartesia" },
     { name = "livekit-plugins-krisp" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dotenv" },
@@ -292,6 +293,7 @@ dependencies = [
 requires-dist = [
     { name = "livekit-agents", extras = ["elevenlabs", "openai"], specifier = ">=1.9.0" },
     { name = "livekit-api", specifier = ">=1.2.3" },
+    { name = "livekit-plugins-cartesia", specifier = "~=1.9.0" },
     { name = "livekit-plugins-krisp", specifier = ">=0.5.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
@@ -671,6 +673,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/01/e003e0fddfec9af987651647efea305309316169c7764c4809c211ab69b2/livekit_local_inference-0.3.2-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ca83842ab20c47a014d171131856927c9a87b2172da8eeb24809cbb3d3400896", size = 94277157, upload-time = "2026-11-17T06:49:52.25Z" },
     { url = "https://files.pythonhosted.org/packages/34/13/2703eee3692371cc0e24e1f0708a0b08be0b1459ff8a22b161e67d4b3384/livekit_local_inference-0.3.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:10ff4dc799f41c635824c1bf5779d618c2f8c2e3617eebcd6c47df896c90c777", size = 94343022, upload-time = "2026-11-17T06:50:01.038Z" },
     { url = "https://files.pythonhosted.org/packages/19/c9/c1833a46656399a58aae28d974371b3fb549e54feec093be583a4d669555/livekit_local_inference-0.3.2-cp313-cp313-win_amd64.whl", hash = "sha256:6aa2dff9a2e738fdedb963d77987f4e41ceb6cd32dedfc385bd29638f5d6aeac", size = 94533601, upload-time = "2026-11-17T06:50:08.8Z" },
+]
+
+[[package]]
+name = "livekit-plugins-cartesia"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ca/41/fe92bd1e322cef8f34c802b2a3b8bbafc54b0d51a260c1cef163f002d5f9/livekit_plugins_cartesia-1.9.0.tar.gz", hash = "sha256:783281c638e13151fda2082dd2454e347ad928b8c7a98931a847a2c5e75b718c", size = 20209, upload-time = "2026-11-25T18:31:01.909Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bb/03/9df03d0f5d4dd8a89a202d937e4f1fab723d47c256360a4b08c3b03dbbd2/livekit_plugins_cartesia-1.9.0-py3-none-any.whl", hash = "sha256:59da4a69785c1c636162bc37618408db6dbb135e2bdca8bd5b8fa3dbbd83c837", size = 27885, upload-time = "2026-11-25T18:31:00.807Z" },
 ]
 
 [[package]]
