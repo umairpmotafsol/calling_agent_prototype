@@ -30,7 +30,8 @@ if VOICE_PROVIDER == "elevenlabs" and not ELEVEN_VOICE_ID:
 # Cartesia runs through LiveKit Inference (LiveKit keys, billed by LiveKit) unless
 # CARTESIA_API_KEY is set, in which case it uses your own Cartesia account and its voices.
 CARTESIA_OWN_ACCOUNT = bool(os.getenv("CARTESIA_API_KEY", "").strip())
-CARTESIA_MODEL = (os.getenv("CARTESIA_MODEL") or ("sonic-3" if CARTESIA_OWN_ACCOUNT else "cartesia/sonic-3.6")).strip()
+# Sonic 3.6 or later: Sonic 3 garbles Urdu when no language is set (tested 2026-12-16).
+CARTESIA_MODEL = (os.getenv("CARTESIA_MODEL") or ("sonic-3.6" if CARTESIA_OWN_ACCOUNT else "cartesia/sonic-3.6")).strip()
 CARTESIA_VOICE = (os.getenv("CARTESIA_VOICE") or "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc").strip()  # Jacqueline
 # Shown on the results, where calls are grouped by it.
 VOICE_LABEL = {
