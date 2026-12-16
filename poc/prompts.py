@@ -69,6 +69,25 @@ When the caller's request is handled, ask if there's anything else; once they ha
 more, say goodbye and end the call.
 """
 
+# Added to Alex's instructions on GPT-Live (REALTIME_MODEL=gpt-live-...), where a backend model
+# does any delegated work. Everything Alex knows is in these instructions, so delegating a
+# question would only add a second model call before the answer.
+GPT_LIVE_RULES = """\
+Answer every question yourself, straight away, from these instructions and the conversation, \
+and never say you are checking something. Don't make listening sounds while the caller is \
+talking, and start speaking only when they have finished.
+Delegate to the backend when: you have said goodbye and the call should end. The backend \
+hangs up; don't say anything about it.
+Do not delegate when: you can answer from these instructions or the conversation, which is \
+every other turn.
+"""
+
+# The backend model's instructions on GPT-Live: its only job is the end_call tool.
+GPT_LIVE_BACKEND = """\
+You do the work a phone assistant delegates. The only task is ending the call: when asked, \
+call end_call at once. Return only the word "done".
+"""
+
 LANGUAGE_NAMES = {"en": "English", "ur": "Urdu", "hi": "Hindi", "ar": "Arabic", "es": "Spanish",
                   "fr": "French", "pa": "Punjabi", "bn": "Bengali", "zh": "Chinese", "tl": "Tagalog"}
 

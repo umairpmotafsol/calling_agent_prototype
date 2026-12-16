@@ -33,8 +33,19 @@ CARTESIA_OWN_ACCOUNT = bool(os.getenv("CARTESIA_API_KEY", "").strip())
 # Sonic 3.6 or later: Sonic 3 garbles Urdu when no language is set (tested 2026-12-16).
 CARTESIA_MODEL = (os.getenv("CARTESIA_MODEL") or ("sonic-3.6" if CARTESIA_OWN_ACCOUNT else "cartesia/sonic-3.6")).strip()
 CARTESIA_VOICE = (os.getenv("CARTESIA_VOICE") or "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc").strip()  # Jacqueline
+# GPT-Live (REALTIME_MODEL=gpt-live-1.1): OpenAI's full-duplex voice model. It speaks with its
+# own voice (REALTIME_VOICE; VOICE_PROVIDER is ignored) and decides itself when the caller has
+# finished (TURN_SILENCE_MS and SPEECH_THRESHOLD are ignored). Alex answers from the voice
+# model's own instructions; the backend model is only reached to end the call.
+GPT_LIVE = REALTIME_MODEL.startswith("gpt-live")
+LIVE_BACKEND_MODEL = (os.getenv("LIVE_BACKEND_MODEL") or "gpt-6-luna").strip()
+# OpenAI's Fast mode for the backend ("priority", 2x token price); "default" turns it off
+LIVE_BACKEND_TIER = (os.getenv("LIVE_BACKEND_TIER") or "priority").strip()
+# service tier header on the voice session itself; empty = the account default
+LIVE_SERVICE_TIER = os.getenv("LIVE_SERVICE_TIER", "").strip()
+
 # Shown on the results, where calls are grouped by it.
-VOICE_LABEL = {
+VOICE_LABEL = f"OpenAI {REALTIME_VOICE} (GPT-Live)" if GPT_LIVE else {
     "elevenlabs": f"ElevenLabs {ELEVEN_MODEL}",
     "cartesia": f"Cartesia {CARTESIA_MODEL.removeprefix('cartesia/')}",
 }.get(VOICE_PROVIDER, f"OpenAI {REALTIME_VOICE}")

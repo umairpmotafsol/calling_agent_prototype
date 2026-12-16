@@ -29,6 +29,12 @@ realtime:
     text_in: 0.60
     text_in_cached: 0.06
     text_out: 2.40
+  gpt-live:                # GPT-Live 1 and 1.1, USD per minute of voice session; developers.openai.com/api/docs/pricing, checked 2026-12-16
+    per_minute: 0.05
+  gpt-6-luna:              # GPT-Live's backend (only runs end_call); Fast mode rates (2x Standard), same page, checked 2026-12-16
+    text_in: 0.20
+    text_in_cached: 0.02
+    text_out: 1.00
   gpt-realtime:            # OpenAI model page, checked 2026-12-10 (model marked deprecated)
     audio_in: 32.00
     audio_in_cached: 0.40

@@ -72,6 +72,10 @@ The results page has no login, so anyone with the link can read the transcripts.
 setting (`lk agent update-secrets --secrets VOICE_PROVIDER=cartesia`, or back to `elevenlabs`).
 Cartesia goes through LiveKit Inference on the LiveKit keys, which on the free Build plan is
 capped at $2.50 of Inference a month; set `CARTESIA_API_KEY` to use your own Cartesia account.
+`REALTIME_MODEL=gpt-live-1.1` runs OpenAI GPT-Live instead: one model that listens, speaks with
+its own voice and decides when the caller has finished (`VOICE_PROVIDER` and `TURN_SILENCE_MS`
+don't apply). In testing (2026-12-16) it was no faster than `gpt-realtime` with a separate voice,
+and it said goodbye without hanging up, so the caller ends the call.
 
 **The agent:** Alex, the voice assistant for Anzovia Ai, built from the client's
 *Initial POC Voice Agent Training & Knowledge Base*. Alex answers questions from businesses

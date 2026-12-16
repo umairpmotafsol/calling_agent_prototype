@@ -1,7 +1,8 @@
 """Cloud Infotech voice POC: one LiveKit Agents worker for inbound and outbound calls
-and for browser calls from the web demo, running on OpenAI Realtime. Replies are spoken by
-OpenAI, ElevenLabs or Cartesia (VOICE_PROVIDER). The agent is Alex, the voice assistant for
-Anzovia Ai; what Alex knows and says is in poc/prompts.py and knowledge/anzovia_ai.md.
+and for browser calls from the web demo, running on OpenAI Realtime or GPT-Live
+(REALTIME_MODEL). Replies are spoken by OpenAI, ElevenLabs or Cartesia (VOICE_PROVIDER). The
+agent is Alex, the voice assistant for Anzovia Ai; what Alex knows and says is in
+poc/prompts.py and knowledge/anzovia_ai.md.
 
   uv run agent.py console   # talk to it from your mic, no phone needed
   uv run agent.py dev       # take phone and web-demo calls through LiveKit
@@ -36,6 +37,10 @@ from poc.config import (
     CARTESIA_VOICE,
     ELEVEN_MODEL,
     ELEVEN_VOICE_ID,
+    GPT_LIVE,
+    LIVE_BACKEND_MODEL,
+    LIVE_BACKEND_TIER,
+    LIVE_SERVICE_TIER,
     MAX_CALL_SECONDS,
     REALTIME_MODEL,
     REALTIME_VOICE,
@@ -64,24 +69,47 @@ def build_session(*, phone: bool) -> AgentSession:
     return AgentSession(
         # OpenAI decides when the caller has finished. This local detector only timestamps
         # when they actually went quiet, so measured latency includes the end-of-turn wait.
+        # (On GPT-Live it is also what stops Alex's audio when the caller talks over him.)
         vad=inference.VAD(),
-        llm=openai.realtime.RealtimeModel(
-            model=REALTIME_MODEL,
-            voice=REALTIME_VOICE,
-            modalities=["audio"] if VOICE_PROVIDER == "openai" else ["text"],
-            # only the gpt-realtime-2 family reasons; gpt-realtime rejects the option, and with
-            # it the rest of the session settings (transcription, turn detection, noise reduction)
-            reasoning=RealtimeReasoning(effort="minimal") if REALTIME_MODEL.startswith("gpt-realtime-2")
-            else NOT_GIVEN,
-            # off: the caller is transcribed once, by poc/caller_text.py (live page and saved
-            # transcript). The model hears the audio itself, so it doesn't need this text.
-            input_audio_transcription=None,
-            # with Krisp on, OpenAI's own noise reduction is off so the audio isn't filtered twice
-            input_audio_noise_reduction=None if noise.ENABLED
-            else "near_field" if phone else "far_field",
-            turn_detection=turn_detection(),
-        ),
-        tts=voice_tts(),
+        llm=gpt_live_model() if GPT_LIVE else realtime_model(phone=phone),
+        tts=NOT_GIVEN if GPT_LIVE else voice_tts(),  # GPT-Live speaks with its own voice
+    )
+
+
+def gpt_live_model() -> openai.realtime.GPTLiveModel:
+    """OpenAI GPT-Live (REALTIME_MODEL=gpt-live-...): listens while it speaks and decides itself
+    when the caller has finished, so there is no silence wait. Alex answers from the voice model's
+    instructions; the backend model only runs end_call, set up for speed."""
+    return openai.realtime.GPTLiveModel(
+        model=REALTIME_MODEL,
+        voice=REALTIME_VOICE,
+        responses_options={
+            "model": LIVE_BACKEND_MODEL,
+            "instructions": prompts.GPT_LIVE_BACKEND,
+            "reasoning": {"effort": "none"},
+            "text": {"verbosity": "low"},
+            "service_tier": LIVE_BACKEND_TIER,
+        },
+        service_tier=LIVE_SERVICE_TIER or NOT_GIVEN,
+    )
+
+
+def realtime_model(*, phone: bool) -> openai.realtime.RealtimeModel:
+    return openai.realtime.RealtimeModel(
+        model=REALTIME_MODEL,
+        voice=REALTIME_VOICE,
+        modalities=["audio"] if VOICE_PROVIDER == "openai" else ["text"],
+        # only the gpt-realtime-2 family reasons; gpt-realtime rejects the option, and with
+        # it the rest of the session settings (transcription, turn detection, noise reduction)
+        reasoning=RealtimeReasoning(effort="minimal") if REALTIME_MODEL.startswith("gpt-realtime-2")
+        else NOT_GIVEN,
+        # off: the caller is transcribed once, by poc/caller_text.py (live page and saved
+        # transcript). The model hears the audio itself, so it doesn't need this text.
+        input_audio_transcription=None,
+        # with Krisp on, OpenAI's own noise reduction is off so the audio isn't filtered twice
+        input_audio_noise_reduction=None if noise.ENABLED
+        else "near_field" if phone else "far_field",
+        turn_detection=turn_detection(),
     )
 
 
@@ -113,8 +141,27 @@ async def _greet(session: AgentSession, instructions: str) -> None:
     # allow_interruptions=False does not work here: OpenAI's own turn detection ignores it.
     try:
         await session.generate_reply(instructions=instructions)
+    except Exception:  # GPT-Live may decline a requested reply; the call carries on
+        logger.exception("greeting was not spoken")
     finally:
         session.input.set_audio_enabled(True)
+
+
+def mute_until_greeted(session: AgentSession) -> None:
+    """Switch the caller's audio off until the greeting is done, see _greet. Not on GPT-Live: it
+    runs on a continuous audio stream and doesn't speak at all while the input is cut off."""
+    if not GPT_LIVE:
+        session.input.set_audio_enabled(False)
+
+
+def instructions(text: str) -> str:
+    return f"{text}\n{prompts.GPT_LIVE_RULES}" if GPT_LIVE else text
+
+
+def end_call_tool() -> EndCallTool:
+    # on GPT-Live Alex says goodbye before delegating, so the tool asks for nothing more
+    return EndCallTool(ignore_on_enter=True,
+                       end_instructions=None if GPT_LIVE else "say goodbye to the user")
 
 
 def room_options(identity: str | None) -> room_io.RoomOptions:
@@ -135,7 +182,8 @@ async def entrypoint(ctx: JobContext) -> None:
         direction="outbound" if phone else "inbound",
         model=REALTIME_MODEL,
         settings={"turn_silence_ms": TURN_SILENCE_MS, "speech_threshold": SPEECH_THRESHOLD,
-                  "voice": VOICE_LABEL, "languages": CALLER_LANGUAGES},
+                  "voice": VOICE_LABEL, "languages": CALLER_LANGUAGES}
+        | ({"backend": LIVE_BACKEND_MODEL} if GPT_LIVE else {}),
     )
     session = build_session(phone=ctx.room.name.startswith(("call-", "out-")))
     recorder.attach(session)
@@ -191,9 +239,9 @@ async def _inbound(
         caller_audio.listen(ctx.room, identity)
     recorder.answered_at = time.time()
 
-    agent = Agent(instructions=prompts.inbound_prompt(CALLER_LANGUAGES),
-                  tools=[EndCallTool(ignore_on_enter=True)])
-    session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
+    agent = Agent(instructions=instructions(prompts.inbound_prompt(CALLER_LANGUAGES)),
+                  tools=[end_call_tool()])
+    mute_until_greeted(session)
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
     await _greet(session, prompts.INBOUND_GREETING)
 
@@ -215,11 +263,11 @@ async def _outbound(
     reason = str(meta.get("reason") or "")
     recorder.events["campaign"] = "custom" if reason else campaign
     agent = Agent(
-        instructions=prompts.outbound_prompt(name, CALLER_LANGUAGES, campaign=campaign,
-                                             industry=industry, reason=reason),
-        tools=[EndCallTool(ignore_on_enter=True)],
+        instructions=instructions(prompts.outbound_prompt(name, CALLER_LANGUAGES, campaign=campaign,
+                                                          industry=industry, reason=reason)),
+        tools=[end_call_tool()],
     )
-    session.input.set_audio_enabled(False)  # until the greeting is done, see _greet
+    mute_until_greeted(session)
     await session.start(agent=agent, room=ctx.room, room_options=room_options(identity))
     caller_audio.listen(ctx.room, identity)
 

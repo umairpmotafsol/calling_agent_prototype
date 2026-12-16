@@ -45,6 +45,16 @@ def _realtime_lines(u: dict[str, Any], p: dict[str, float]) -> list[dict[str, An
     return [_line(item, qty, "tokens", p.get(key, 0), PER_M) for item, qty, key in rows if qty]
 
 
+def _text_lines(u: dict[str, Any], p: dict[str, float]) -> list[dict[str, Any]]:
+    name, cached = u.get("model"), u.get("input_cached_tokens", 0)
+    rows = [
+        (f"{name} in", u.get("input_tokens", 0) - cached, "text_in"),
+        (f"{name} in (cached)", cached, "text_in_cached"),
+        (f"{name} out", u.get("output_tokens", 0), "text_out"),
+    ]
+    return [_line(item, qty, "tokens", p.get(key, 0), PER_M) for item, qty, key in rows if qty]
+
+
 def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: str) -> dict[str, Any]:
     prices = load_prices()
     minutes = duration_s / 60
@@ -73,8 +83,12 @@ def estimate_cost(*, usage: list[dict[str, Any]], duration_s: float, direction: 
         p = _match(prices["realtime"], u.get("model", ""))
         if p is None:
             unpriced.append(u.get("model", "?"))
-        else:
+        elif "per_minute" in p:  # GPT-Live voice, billed by session time
+            ai.append(_line(f"{u.get('model')} voice", u.get("session_duration", 0) / 60, "min", p["per_minute"]))
+        elif "audio_in" in p:
             ai += _realtime_lines(u, p)
+        else:  # a text model, e.g. GPT-Live's backend
+            ai += _text_lines(u, p)
 
     tel = prices["telephony"]
     telephony = []
