@@ -68,6 +68,12 @@ tts:
   sonic:                   # own Cartesia account (CARTESIA_API_KEY): 1 credit per character,
     per_1k_chars: 0.039    # Startup plan $49 for 1.25M credits; cartesia.ai/pricing, checked 2026-12-16
     label: Cartesia voice
+  inworld/inworld-tts-2-flash:  # Premium, through LiveKit Inference: $15 per 1M chars on Build/Ship
+    per_1k_chars: 0.015         # ($9 on Scale); livekit.com/pricing/inference, checked 2026-12-22
+    label: Inworld voice
+  inworld-tts-2-flash:     # Premium, own Inworld account (INWORLD_API_KEY): $15 per 1M chars
+    per_1k_chars: 0.015    # on-demand list price; inworld.ai/pricing, checked 2026-12-22
+    label: Inworld voice
 
 # Telephony and media, USD per minute of connected call time.
 telephony:

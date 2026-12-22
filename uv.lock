@@ -279,7 +279,7 @@ name = "ci-voice-poc"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "livekit-agents", extra = ["elevenlabs", "openai"] },
+    { name = "livekit-agents", extra = ["elevenlabs", "inworld", "openai"] },
     { name = "livekit-api" },
     { name = "livekit-plugins-cartesia" },
     { name = "livekit-plugins-krisp" },
@@ -291,7 +291,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "livekit-agents", extras = ["elevenlabs", "openai"], specifier = ">=1.9.0" },
+    { name = "livekit-agents", extras = ["elevenlabs", "inworld", "openai"], specifier = ">=1.9.0" },
     { name = "livekit-api", specifier = ">=1.2.3" },
     { name = "livekit-plugins-cartesia", specifier = "~=1.9.0" },
     { name = "livekit-plugins-krisp", specifier = ">=0.5.0" },
@@ -619,6 +619,9 @@ elevenlabs = [
 images = [
     { name = "pillow" },
 ]
+inworld = [
+    { name = "livekit-plugins-inworld" },
+]
 openai = [
     { name = "livekit-plugins-openai" },
 ]
@@ -697,6 +700,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/94/52/501e04ff736f63bb982c5d1021b2391fbff1e61cc496386042ebb7a020e5/livekit_plugins_elevenlabs-1.9.0.tar.gz", hash = "sha256:0f8b439d79aa4ec428ad0eeb67f82b83d8a628360b67303ded0a849e0a3101da", size = 31520, upload-time = "2026-11-25T18:31:15.949Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/50/c6/467b9b4ef3ef347f9edcd848e0f14e8e05718c97a72193d29510f0dfb56c/livekit_plugins_elevenlabs-1.9.0-py3-none-any.whl", hash = "sha256:125bf0846bedad1c37f67cc2992196b144a422dc50bfb67a44e3db5bfc3255ef", size = 34412, upload-time = "2026-11-25T18:31:14.761Z" },
+]
+
+[[package]]
+name = "livekit-plugins-inworld"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8a/c3/4f312b30c4ddae24df21b6d24695c6e4c8293eea1ef7d924ea650a7bcad5/livekit_plugins_inworld-1.9.0.tar.gz", hash = "sha256:50614fc6ce601c7933a7a904eeb82b991a784fc8d40d927e89806fb966a6feda", size = 20349, upload-time = "2026-11-25T18:31:34.039Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bc/01/508fc07a7e7e48d6a361b34f8d6b9d11e0f98312b4936111d56c487d359a/livekit_plugins_inworld-1.9.0-py3-none-any.whl", hash = "sha256:f584641ae704fd6dfe6846b87f68a410f30b5df3488fabeb263b2a838a800cdf", size = 22322, upload-time = "2026-11-25T18:31:32.967Z" },
 ]
 
 [[package]]

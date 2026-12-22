@@ -20,6 +20,7 @@ with **measured turn latency** and **per-minute AI + telephony cost**.
 | [poc/telemetry.py](poc/telemetry.py) | Records latency per turn and usage per call |
 | [poc/pricing.py](poc/pricing.py), [pricing.yaml](pricing.yaml) | Turns usage into $ per call and $ per minute |
 | [scripts/setup_telephony.py](scripts/setup_telephony.py) | One-time Twilio + LiveKit SIP wiring |
+| [scripts/setup_premium_number.py](scripts/setup_premium_number.py) | Makes a number a Premium line (cloned Inworld voice) |
 | [scripts/make_call.py](scripts/make_call.py) | Places an outbound call |
 | [poc/store.py](poc/store.py) | Saves call measurements to Postgres |
 | [scripts/report.py](scripts/report.py) | Latency p50/p95 and $/min benchmark |
@@ -118,6 +119,17 @@ uv run scripts/setup_telephony.py
 This creates the Twilio trunk and the LiveKit trunks and dispatch rule, and writes the IDs
 back into `.env`. It is safe to re-run. **It moves the Twilio number onto the trunk, which
 replaces the number's current voice webhook.**
+
+**Premium numbers.** Calls to a Premium number run gpt-realtime with the business's cloned voice
+on Inworld TTS 2 Flash (`PREMIUM_*` and `INWORLD_*` in `.env`); every other call runs the Standard
+settings (`REALTIME_MODEL`, e.g. GPT-Live). Both run in the same agent, so one agent slot is enough:
+
+```bash
+uv run scripts/setup_premium_number.py +16202992426
+```
+
+It moves that number onto the same Twilio trunk and gives it its own LiveKit inbound trunk and
+dispatch rule, which tags its calls `{"tier": "premium"}`. Outbound: `make_call.py --tier premium`.
 
 ### 4. Run phone calls
 

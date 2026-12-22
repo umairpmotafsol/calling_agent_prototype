@@ -32,6 +32,8 @@ async def main() -> None:
                     help="business: script A, to a business owner; agency: script B, to a marketing agency")
     ap.add_argument("--industry", default="", help="city or industry for script A, e.g. Austin or 'home services'")
     ap.add_argument("--reason", default="", help="a custom purpose for the call, instead of the campaign script")
+    ap.add_argument("--tier", choices=["standard", "premium"], default="standard",
+                    help="premium: gpt-realtime with the cloned Inworld voice (poc/config.py, PREMIUM_*)")
     args = ap.parse_args()
 
     if not re.fullmatch(r"\+[1-9]\d{6,14}", args.to):
@@ -39,7 +41,7 @@ async def main() -> None:
     require("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_SIP_OUTBOUND_TRUNK_ID")
 
     metadata = {"phone_number": args.to, "name": args.name, "campaign": args.campaign,
-                "industry": args.industry, "reason": args.reason}
+                "industry": args.industry, "reason": args.reason, "tier": args.tier}
     room = f"out-{secrets.token_hex(4)}"
     async with api.LiveKitAPI() as lk:
         await lk.agent_dispatch.create_dispatch(

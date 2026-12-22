@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -37,18 +38,61 @@ CARTESIA_VOICE = (os.getenv("CARTESIA_VOICE") or "9626c31c-bec5-4cca-baa8-f8ba9e
 # own voice (REALTIME_VOICE; VOICE_PROVIDER is ignored) and decides itself when the caller has
 # finished (TURN_SILENCE_MS and SPEECH_THRESHOLD are ignored). Alex answers from the voice
 # model's own instructions; the backend model is only reached to end the call.
-GPT_LIVE = REALTIME_MODEL.startswith("gpt-live")
 LIVE_BACKEND_MODEL = (os.getenv("LIVE_BACKEND_MODEL") or "gpt-6-luna").strip()
 # OpenAI's Fast mode for the backend ("priority", 2x token price); "default" turns it off
 LIVE_BACKEND_TIER = (os.getenv("LIVE_BACKEND_TIER") or "priority").strip()
 # service tier header on the voice session itself; empty = the account default
 LIVE_SERVICE_TIER = os.getenv("LIVE_SERVICE_TIER", "").strip()
 
-# Shown on the results, where calls are grouped by it.
-VOICE_LABEL = f"OpenAI {REALTIME_VOICE} (GPT-Live)" if GPT_LIVE else {
-    "elevenlabs": f"ElevenLabs {ELEVEN_MODEL}",
-    "cartesia": f"Cartesia {CARTESIA_MODEL.removeprefix('cartesia/')}",
-}.get(VOICE_PROVIDER, f"OpenAI {REALTIME_VOICE}")
+# ---------------------------------------------------------------- Premium tier
+# Premium customers get their own cloned voice: gpt-realtime writes the reply and Inworld
+# TTS 2 Flash speaks it. Calls are Premium when their dispatch carries {"tier": "premium"}
+# (the SIP dispatch rule of a Premium number, or make_call.py --tier premium); all other calls
+# run the Standard settings above. GPT-Live can't be Premium: it has no text output to voice.
+PREMIUM_REALTIME_MODEL = (os.getenv("PREMIUM_REALTIME_MODEL") or "gpt-realtime").strip()
+if PREMIUM_REALTIME_MODEL.startswith("gpt-live"):
+    raise ValueError("PREMIUM_REALTIME_MODEL can't be GPT-Live: it can't be voiced by Inworld")
+# Inworld runs through LiveKit Inference (LiveKit keys, billed by LiveKit; voice clones are made
+# in LiveKit Cloud under Voices > Custom voices, Ship plan or higher, IDs like v_...) unless
+# INWORLD_API_KEY is set, in which case it uses your own Inworld account and the voices cloned there.
+INWORLD_OWN_ACCOUNT = bool(os.getenv("INWORLD_API_KEY", "").strip())
+INWORLD_MODEL = (os.getenv("INWORLD_MODEL")
+                 or ("inworld-tts-2-flash" if INWORLD_OWN_ACCOUNT else "inworld/inworld-tts-2-flash")).strip()
+# the business's cloned voice; Ashley (a stock Inworld voice) until one is cloned
+INWORLD_VOICE = (os.getenv("INWORLD_VOICE") or "Ashley").strip()
+
+
+@dataclass(frozen=True)
+class Stack:
+    """What one call runs on: the Standard settings, or Premium's."""
+
+    tier: str  # "standard" or "premium"
+    realtime_model: str
+    voice_provider: str  # openai, elevenlabs, cartesia or inworld
+
+    @property
+    def gpt_live(self) -> bool:
+        return self.realtime_model.startswith("gpt-live")
+
+    @property
+    def voice_label(self) -> str:
+        """Shown on the results, where calls are grouped by it."""
+        if self.gpt_live:
+            return f"OpenAI {REALTIME_VOICE} (GPT-Live)"
+        return {
+            "elevenlabs": f"ElevenLabs {ELEVEN_MODEL}",
+            "cartesia": f"Cartesia {CARTESIA_MODEL.removeprefix('cartesia/')}",
+            "inworld": f"Inworld {INWORLD_MODEL.removeprefix('inworld/')} ({INWORLD_VOICE})",
+        }.get(self.voice_provider, f"OpenAI {REALTIME_VOICE}")
+
+
+STANDARD = Stack("standard", REALTIME_MODEL, VOICE_PROVIDER)
+PREMIUM = Stack("premium", PREMIUM_REALTIME_MODEL, "inworld")
+
+
+def stack_for(tier: object) -> Stack:
+    return PREMIUM if tier == "premium" else STANDARD
+
 
 # Languages callers are expected to speak, as ISO-639-1 codes (e.g. "en,ur"). The agent always
 # replies in the caller's language; this list makes transcription and Urdu/Hindi handling
