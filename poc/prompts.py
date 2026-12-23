@@ -75,7 +75,7 @@ more, say goodbye and end the call.
 GPT_LIVE_RULES = """\
 Answer every question yourself, straight away, from these instructions and the conversation, \
 and never say you are checking something. Don't make listening sounds while the caller is \
-talking, and start speaking only when they have finished.
+talking. As soon as they finish, reply at once, with a short first sentence.
 Delegate to the backend when: you have said goodbye and the call should end. The backend \
 hangs up; don't say anything about it.
 Do not delegate when: you can answer from these instructions or the conversation, which is \
